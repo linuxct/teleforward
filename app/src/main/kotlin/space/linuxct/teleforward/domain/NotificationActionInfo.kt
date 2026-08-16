@@ -55,6 +55,12 @@ enum class RemoteActionKind {
 
     /** Fire the action's `PendingIntent` as-is — the generic case that works for any app. */
     FIRE,
+
+    /** Raise the device's media volume one step. Synthetic — not one of the app's own actions. */
+    VOLUME_UP,
+
+    /** Lower the device's media volume one step. */
+    VOLUME_DOWN,
 }
 
 /** A button to render under a forwarded message: what it does, its label, and how to find the action. */
@@ -85,6 +91,9 @@ data class ButtonLabels(
     val replyFallback: String,
     /** Used when an action has no title at all. */
     val actionFallback: String,
+    /** The two synthetic media buttons TeleForward adds itself; see [remoteButtons]. */
+    val volumeUp: String = "🔊 Volume up",
+    val volumeDown: String = "🔉 Volume down",
 )
 
 /**
@@ -126,11 +135,26 @@ fun remoteButtons(
      * names the toggle is never wrong, whereas one that names a state is wrong exactly when used.
      */
     stableLabels: Boolean = false,
+    /**
+     * Add two synthetic **volume down / volume up** buttons, for media notifications. They aren't the
+     * app's own actions — they drive the device's global media volume — so they work for any player,
+     * and they're offered only where they make sense: a media control message.
+     *
+     * To make room within [MAX_ACTION_BUTTONS], the app's own **Shuffle / Repeat** actions are
+     * dropped when this is on. They're the least useful of the transport controls (the notification
+     * carries no on/off state for either, so they can't even be labelled with it), which is exactly
+     * the trade the volume buttons are worth.
+     */
+    includeVolume: Boolean = false,
 ): List<RemoteActionButton> {
     val out = mutableListOf<RemoteActionButton>()
 
-    for (action in actions) {
-        if (out.size >= MAX_ACTION_BUTTONS) break
+    // Reserve slots so the volume buttons always fit, then let the app's own actions fill the rest.
+    val appBudget = MAX_ACTION_BUTTONS - if (includeVolume) VOLUME_BUTTON_COUNT else 0
+    val source = if (includeVolume) actions.filterNot { droppableForVolume(it.title) } else actions
+
+    for (action in source) {
+        if (out.size >= appBudget) break
         // A reply field we can't write to is worse than no button at all.
         if (action.remoteInput && !action.canReply) continue
 
@@ -143,9 +167,17 @@ fun remoteButtons(
         )
     }
 
+    if (includeVolume) {
+        out += RemoteActionButton(RemoteActionKind.VOLUME_DOWN, labels.volumeDown)
+        out += RemoteActionButton(RemoteActionKind.VOLUME_UP, labels.volumeUp)
+    }
     if (includeDismiss) out += RemoteActionButton(RemoteActionKind.DISMISS, labels.dismiss)
     return out
 }
+
+/** Shuffle / Repeat — dropped to make room for the volume buttons. English and Spanish wording. */
+private fun droppableForVolume(title: String): Boolean =
+    title.trim().lowercase() in setOf("shuffle", "repeat", "aleatorio", "repetir")
 
 /**
  * Pure: is this a media/transport notification (a "now playing" card)? Those are ongoing and
@@ -218,6 +250,9 @@ private fun isPlayPauseToggle(title: String): Boolean =
 
 /** Keeps the keyboard usable: media notifications alone can expose nine actions. */
 private const val MAX_ACTION_BUTTONS = 6
+
+/** Volume down + volume up. */
+private const val VOLUME_BUTTON_COUNT = 2
 
 /** Telegram renders long button text poorly; keep labels short. */
 private const val MAX_LABEL_LENGTH = 22

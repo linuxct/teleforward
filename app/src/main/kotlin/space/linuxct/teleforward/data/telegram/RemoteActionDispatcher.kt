@@ -173,6 +173,15 @@ class RemoteActionDispatcher @Inject constructor(
             // Inline buttons can't collect free text, so open the client's reply box instead.
             RemoteActionKind.REPLY -> promptForReply(query, token, ack)
 
+            // Synthetic media buttons: they change the device volume, not the notification, so they
+            // work for any player and even when the listener is disconnected.
+            RemoteActionKind.VOLUME_UP -> applyAndReport(
+                query, token, ack, onDevice { gateway.adjustVolume(raise = true) }, token.label.trim(),
+            )
+            RemoteActionKind.VOLUME_DOWN -> applyAndReport(
+                query, token, ack, onDevice { gateway.adjustVolume(raise = false) }, token.label.trim(),
+            )
+
             null -> ack.answer(strings.unsupportedAction, alert = true)
         }
     }
@@ -306,15 +315,18 @@ class RemoteActionDispatcher @Inject constructor(
             semantic = token.semantic,
             outcome = result::class.simpleName ?: "unknown",
         )
-        // Anything other than plain success is worth a modal: a toast can go unseen entirely.
-        ack.answer(outcomeText(result, successText), alert = result !is RemoteActionResult.Success)
+        // A volume change is a normal, repeatable success — a toast, not a modal. Its own outcome text
+        // already carries the new level, so it reads like the on-screen slider.
+        val succeeded = result is RemoteActionResult.Success || result is RemoteActionResult.VolumeChanged
+        ack.answer(outcomeText(result, successText), alert = !succeeded)
 
         // Media playback controls must keep their whole menu: the notification survives every action,
         // so collapsing to one button would leave you able to pause but never resume. This covers the
         // dedicated now-playing control AND a media notification that was forwarded normally — the
-        // latter is judged from the LIVE notification, so it holds however the message got here.
+        // latter is judged from the LIVE notification, so it holds however the message got here. A
+        // volume press keeps the menu too: you'll want to press it again.
         val ongoingMedia = runCatching { gateway.isOngoingMedia(token.notificationKey) }.getOrDefault(false)
-        if (token.isPersistentControl || ongoingMedia) return
+        if (token.isPersistentControl || ongoingMedia || result is RemoteActionResult.VolumeChanged) return
 
         // A one-shot forwarded notification is done once acted on: collapse the menu to a single
         // button recording which action was chosen, so the message reads as settled.

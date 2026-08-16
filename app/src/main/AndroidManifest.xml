@@ -29,6 +29,12 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!--
+      Lets the volume buttons under a media message change the device's media volume
+      (AudioManager.STREAM_MUSIC). A normal permission — granted at install, no runtime dialog.
+    -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+
+    <!--
       Package visibility (API 30+): allows PackageManager to enumerate other apps' launcher
       activities so AppCatalogRepository can list installed apps WITHOUT QUERY_ALL_PACKAGES.
     -->

@@ -27,6 +27,8 @@ class NotificationActionsTest {
             playPause = "⏯ Play/Pause",
             replyFallback = "Reply",
             actionFallback = "Action",
+            volumeUp = "🔊 Volume up",
+            volumeDown = "🔉 Volume down",
         )
     }
 
@@ -188,6 +190,56 @@ class NotificationActionsTest {
         )
         // None open the app — they all act silently, which is what makes remote control useful.
         assertTrue(buttons.none { it.label.endsWith(OPENS_APP_MARKER) })
+    }
+
+    @Test
+    fun volumeButtonsReplaceShuffleAndRepeatOnMedia() {
+        // The same Apple Music list, now with volume. Shuffle/Repeat are dropped to make room, and the
+        // two synthetic volume buttons take the last slots — staying within the 6-button cap.
+        val appleMusic = listOf(
+            "Rewind to previous item", "Pause", "Forward to next item", "Favourite",
+            "Shuffle", "Repeat", "Autoplay", "Create Station",
+        ).mapIndexed { index, title ->
+            NotificationActionInfo(index = index, title = title, immutable = true)
+        }
+
+        val labels = remoteButtons(appleMusic, LABELS, includeDismiss = false, includeVolume = true)
+            .map { it.label }
+        assertEquals(
+            listOf(
+                "Rewind to previous it…",
+                "Pause",
+                "Forward to next item",
+                "Favourite",
+                "🔉 Volume down",
+                "🔊 Volume up",
+            ),
+            labels,
+        )
+        assertTrue("shuffle dropped", labels.none { it == "Shuffle" })
+        assertTrue("repeat dropped", labels.none { it == "Repeat" })
+    }
+
+    @Test
+    fun volumeButtonsAreMediaOnly() {
+        // A messaging notification is not media, so it never gets volume buttons — only its own
+        // actions plus Dismiss.
+        val buttons = remoteButtons(listOf(waReply, waMarkRead), LABELS)
+        assertTrue(buttons.none { it.kind == RemoteActionKind.VOLUME_UP })
+        assertTrue(buttons.none { it.kind == RemoteActionKind.VOLUME_DOWN })
+    }
+
+    @Test
+    fun aSparseMediaControlStillFitsVolume() {
+        // A player exposing only prev/pause/next keeps all three AND both volume buttons.
+        val simple = listOf(
+            NotificationActionInfo(index = 0, title = "Previous", immutable = true),
+            NotificationActionInfo(index = 1, title = "Pause", immutable = true),
+            NotificationActionInfo(index = 2, title = "Next", immutable = true),
+        )
+        val labels = remoteButtons(simple, LABELS, includeDismiss = false, includeVolume = true)
+            .map { it.label }
+        assertEquals(listOf("Previous", "Pause", "Next", "🔉 Volume down", "🔊 Volume up"), labels)
     }
 
     @Test

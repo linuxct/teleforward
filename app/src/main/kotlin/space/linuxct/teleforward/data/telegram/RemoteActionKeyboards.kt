@@ -45,6 +45,8 @@ class RemoteActionKeyboards @Inject constructor(
         includeDismiss: Boolean = true,
         /** True for a media notification: this message never updates, so state labels would go stale. */
         stableLabels: Boolean = false,
+        /** True for a media notification: adds the synthetic volume buttons. */
+        includeVolume: Boolean = false,
     ): String? {
         val notificationKey = row.notificationKey ?: return null
         val buttons = remoteButtons(
@@ -52,6 +54,7 @@ class RemoteActionKeyboards @Inject constructor(
             labels = strings.buttonLabels,
             includeDismiss = includeDismiss,
             stableLabels = stableLabels,
+            includeVolume = includeVolume,
         )
         if (buttons.isEmpty()) return null
 
@@ -112,7 +115,14 @@ class RemoteActionKeyboards @Inject constructor(
         messageId: Long,
         now: Long,
     ): String? {
-        val buttons = remoteButtons(actions, strings.buttonLabels, includeDismiss = false, stableLabels = true)
+        val buttons = remoteButtons(
+            actions,
+            strings.buttonLabels,
+            includeDismiss = false,
+            stableLabels = true,
+            // The now-playing control is always a media message, so it always gets volume buttons.
+            includeVolume = true,
+        )
         callbackTokenDao.deleteForMessage(chatId, messageId)
         if (buttons.isEmpty()) return null
 

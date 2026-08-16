@@ -14,6 +14,9 @@
     <string name="tg_button_play_pause">⏯ Play/Pause</string>
     <string name="tg_button_reply_fallback">Reply</string>
     <string name="tg_button_action_fallback">Action</string>
+    <string name="tg_button_volume_up">🔊 Volume up</string>
+    <string name="tg_button_volume_down">🔉 Volume down</string>
+    <string name="tg_volume_now">🔊 Volume %1$d%%</string>
 
     <string name="tg_reply_prompt">✍️ Reply to this message and I\'ll send it from your phone.</string>
     <string name="tg_reply_prompt_placeholder">Type your reply…</string>

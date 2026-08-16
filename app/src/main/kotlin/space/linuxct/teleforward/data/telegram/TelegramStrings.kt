@@ -31,6 +31,8 @@ class TelegramStrings @Inject constructor(
             playPause = context.getString(R.string.tg_button_play_pause),
             replyFallback = context.getString(R.string.tg_button_reply_fallback),
             actionFallback = context.getString(R.string.tg_button_action_fallback),
+            volumeUp = context.getString(R.string.tg_button_volume_up),
+            volumeDown = context.getString(R.string.tg_button_volume_down),
         )
 
     val replyPrompt: String get() = context.getString(R.string.tg_reply_prompt)
@@ -70,6 +72,8 @@ class TelegramStrings @Inject constructor(
             context.getString(R.string.tg_outcome_listener_unavailable)
         is RemoteActionResult.ActionUnavailable ->
             context.getString(R.string.tg_outcome_action_unavailable)
+        is RemoteActionResult.VolumeChanged ->
+            context.getString(R.string.tg_volume_now, result.percent)
         is RemoteActionResult.Failed ->
             context.getString(R.string.tg_outcome_failed, result.message)
     }
@@ -81,6 +85,8 @@ class TelegramStrings @Inject constructor(
         is RemoteActionResult.ListenerUnavailable ->
             context.getString(R.string.tg_reply_listener_unavailable)
         is RemoteActionResult.ActionUnavailable -> context.getString(R.string.tg_reply_unavailable)
+        // Volume never travels the reply path; mapped only to keep the `when` exhaustive.
+        is RemoteActionResult.VolumeChanged -> context.getString(R.string.tg_volume_now, result.percent)
         is RemoteActionResult.Failed -> context.getString(R.string.tg_reply_failed, result.message)
     }
 

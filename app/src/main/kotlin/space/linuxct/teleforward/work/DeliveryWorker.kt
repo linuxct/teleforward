@@ -230,6 +230,8 @@ class DeliveryWorker @AssistedInject constructor(
             // This message is a one-shot forward and never gets re-rendered, so a "Pause" label would
             // be wrong the instant it works. Name the toggle instead.
             stableLabels = ongoingMedia,
+            // Volume buttons belong on any media message, however it was forwarded.
+            includeVolume = ongoingMedia,
         )
     }
 

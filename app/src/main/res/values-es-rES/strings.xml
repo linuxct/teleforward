@@ -13,6 +13,9 @@
     <string name="tg_button_play_pause">⏯ Reproducir/Pausar</string>
     <string name="tg_button_reply_fallback">Responder</string>
     <string name="tg_button_action_fallback">Acción</string>
+    <string name="tg_button_volume_up">🔊 Subir volumen</string>
+    <string name="tg_button_volume_down">🔉 Bajar volumen</string>
+    <string name="tg_volume_now">🔊 Volumen %1$d %%</string>
 
     <string name="tg_reply_prompt">✍️ Responde a este mensaje y lo enviaré desde tu móvil.</string>
     <string name="tg_reply_prompt_placeholder">Escribe tu respuesta…</string>

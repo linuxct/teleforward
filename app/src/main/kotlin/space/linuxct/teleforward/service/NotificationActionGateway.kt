@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.app.RemoteInput
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.service.notification.StatusBarNotification
@@ -45,6 +46,9 @@ sealed interface RemoteActionResult {
 
     /** The notification is present but no longer exposes that action (or it can't accept a reply). */
     data object ActionUnavailable : RemoteActionResult
+
+    /** The device media volume was changed; [percent] is the new level, 0–100. */
+    data class VolumeChanged(val percent: Int) : RemoteActionResult
 
     data class Failed(val message: String) : RemoteActionResult
 }
@@ -207,4 +211,38 @@ class NotificationActionGateway @Inject constructor(
     /** Convenience for the dispatcher: send [text] through the captured reply action. */
     fun reply(key: String, actionIndex: Int, text: String, label: String? = null): RemoteActionResult =
         fireAction(key, actionIndex, NotificationActionInfo.SEMANTIC_REPLY, text, label)
+
+    /**
+     * Step the **device's global media volume** ([android.media.AudioManager.STREAM_MUSIC]) up or down.
+     *
+     * Unlike the other actions this touches no notification at all, so it works for **any** player and
+     * even when the listener isn't connected — it only needs the application context, which is always
+     * available. That's also why it's exposed as a synthetic button rather than mirrored from an app
+     * action: no notification carries a "louder"/"quieter" control to fire.
+     *
+     * Reports the resulting level so the Telegram answer can say where the volume landed, which is the
+     * feedback you'd otherwise get from the on-screen slider — useful precisely because you're not
+     * looking at the phone.
+     */
+    fun adjustVolume(raise: Boolean): RemoteActionResult {
+        val audio = context.getSystemService(AudioManager::class.java)
+            ?: return RemoteActionResult.Failed("no audio service")
+        return runCatching {
+            // Some devices (certain TVs / docks / fixed-output setups) refuse volume changes outright;
+            // say so rather than silently doing nothing.
+            if (audio.isVolumeFixed) return RemoteActionResult.Failed("this device has a fixed volume")
+            val direction = if (raise) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
+            // Flag 0: no on-screen slider. The user is acting from Telegram, and the answer reports the
+            // new level — popping the phone's volume panel at them would be noise.
+            audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, 0)
+            RemoteActionResult.VolumeChanged(percentOf(audio))
+        }.getOrElse { RemoteActionResult.Failed(it.message ?: it.javaClass.simpleName) }
+    }
+
+    private fun percentOf(audio: AudioManager): Int {
+        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        if (max <= 0) return 0
+        // Rounded rather than truncated so a step near the top doesn't read as a step less than it was.
+        return (audio.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 + max / 2) / max
+    }
 }

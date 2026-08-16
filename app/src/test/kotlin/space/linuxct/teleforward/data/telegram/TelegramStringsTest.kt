@@ -96,11 +96,22 @@ class TelegramStringsTest {
 
     @Test
     fun buttonLabelsComeFromResources() {
-        // The four labels this app owns. Everything else on a keyboard is the source app's own wording.
+        // The labels this app owns. Everything else on a keyboard is the source app's own wording.
         val labels = strings.buttonLabels
         assertEquals("🗑 Dismiss", labels.dismiss)
         assertEquals("⏯ Play/Pause", labels.playPause)
         assertEquals("Reply", labels.replyFallback)
         assertEquals("Action", labels.actionFallback)
+        assertEquals("🔊 Volume up", labels.volumeUp)
+        assertEquals("🔉 Volume down", labels.volumeDown)
+    }
+
+    @Test
+    fun volumeChangeReportsTheNewLevel() {
+        // The answer stands in for the on-screen slider, so it names where the volume landed.
+        assertEquals(
+            "🔊 Volume 45%",
+            strings.outcomeText(RemoteActionResult.VolumeChanged(45), successText = "ignored"),
+        )
     }
 }
