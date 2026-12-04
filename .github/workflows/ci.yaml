@@ -21,8 +21,8 @@ jobs:
           distribution: "temurin"
           cache: gradle
 
-      - name: Grant Gradle wrapper execute permission
-        run: chmod +x gradlew
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
 
       - name: Install Android 17 SDK
         run: sdkmanager "platforms;android-37.0"
