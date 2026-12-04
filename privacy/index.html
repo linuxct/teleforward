@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TeleForward Privacy Policy</title>
+</head>
+<body>
+<main>
+  <h1>TeleForward Privacy Policy</h1>
+  <p>This policy covers TeleForward (space.linuxct.teleforward), published by linuxct. TeleForward is for forwarding notifications from your own device. Do not use it to monitor another person.</p>
+  <h2>Data used on your device</h2>
+  <p>TeleForward does not create an app account and has no developer-operated backend, advertising, or analytics. It uses Android notification access only after you agree in the app and enable access in Android Settings. It can read notifications in the background. It uses installed app information and locally records notification app, channel and conversation details to let you set forwarding rules. You choose which notifications are forwarded; other notifications are not sent to Telegram.</p>
+  <p>The app stores your bot token encrypted with Android Keystore and stores the configured Telegram chat, forwarding rules, delivery log and pending work in app-private storage. The queue and log can contain notification text and metadata; attachments awaiting delivery are stored in the app cache. Files used to send images are removed when the delivery no longer needs them.</p>
+  <h2>Data sent outside your device</h2>
+  <ul>
+    <li><strong>Telegram:</strong> The app contacts the Telegram Bot API over HTTPS using the token you provide. It validates the bot, pairs with the recipient you choose, and sends selected notifications to that chat. A forward may contain the originating app or channel name, notification title and text (which may include sender names and private messages), links, images and action buttons. The app reads Telegram updates to support pairing and, when enabled, remote actions and replies. A reply is passed to the source app on your device when that notification offers a reply action. Telegram processes and may retain this data under its <a href="https://telegram.org/privacy">Privacy Policy</a>. Use a dedicated bot and a private chat you control; a Telegram bot chat is not an end-to-end encrypted Secret Chat.</li>
+    <li><strong>Link reconstruction:</strong> When enabled for a supported source app, TeleForward may send a YouTube channel ID or video title to YouTube, or a song title and artist to Apple's iTunes Search API, over HTTPS to find a link. See the <a href="https://policies.google.com/privacy">Google Privacy Policy</a> and <a href="https://www.apple.com/legal/privacy/">Apple Privacy Policy</a>. WhatsApp links are built on-device if the notification itself exposes the necessary information; TeleForward does not read your contacts. If a link is included in a forward, the selected Telegram chat receives it.</li>
+  </ul>
+  <h2>Stopping forwarding and deleting data</h2>
+  <p>Pause forwarding in TeleForward or revoke its notification access in Android Settings. Turn off link reconstruction on a supported app's rule page to stop those lookups. You can clear sent entries from the delivery log. To erase all local TeleForward data, use Android Settings → Apps → TeleForward → Storage → Clear storage, or uninstall the app. Local records are not sent to a developer backend and are not uploaded to Android app backup. Clearing local data does not delete messages already sent: delete them in Telegram, and revoke or rotate the bot token via BotFather if needed.</p>
+  <h2>Contact</h2>
+  <p>For privacy questions, contact linuxct through the <a href="https://github.com/linuxct/teleforward/issues">TeleForward support page</a>. Do not post bot tokens, chat IDs, or notification contents in public issues.</p>
+</main>
+</body>
+</html>
