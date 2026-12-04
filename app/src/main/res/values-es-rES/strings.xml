@@ -2,6 +2,12 @@
 <resources>
     <string name="notification_listener_label">Acceso a notificaciones de TeleForward</string>
 
+    <!-- Foreground service that keeps listening for remote action button presses from Telegram. -->
+    <string name="remote_actions_channel_name">Acciones remotas</string>
+    <string name="remote_actions_channel_description">Se muestra mientras TeleForward escucha los botones de acción que pulsas en Telegram.</string>
+    <string name="remote_actions_ongoing_title">Escuchando acciones</string>
+    <string name="remote_actions_ongoing_text">Los botones que pulsas en Telegram actúan en este dispositivo.</string>
+
     <!-- Texto enviado AL chat de Telegram: etiquetas de botones, resultados, avisos. -->
     <string name="tg_button_dismiss">🗑 Descartar</string>
     <string name="tg_button_play_pause">⏯ Reproducir/Pausar</string>

@@ -58,7 +58,7 @@ class TelegramStringsTest {
         // Includes the outcome, why the press appeared to hang, and when the device listens.
         assertTrue(text.contains("Dismissed"))
         assertTrue(text.contains("wasn't listening"))
-        assertTrue(text.contains("device screen is on"))
+        assertTrue(text.contains("Settings"))
     }
 
     @Test

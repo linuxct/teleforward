@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="settings_title">Settings</string>
     <string name="settings_section_bot_token">Bot token</string>
     <string name="settings_section_recipient">Recipient</string>
@@ -59,11 +59,11 @@
     <string name="settings_clear_all_dialog_message">This deletes every outbox row, including items still waiting to send.</string>
     <string name="settings_cancel">Cancel</string>
     <string name="settings_about_version">Version %1$s</string>
-    <string name="settings_check_for_updates">Check for updates</string>
-    <string name="settings_update_up_to_date">You\'re on the latest version (%1$s).</string>
-    <string name="settings_update_available">Version %1$s is available.</string>
-    <string name="settings_update_open_release">Open release</string>
-    <string name="settings_update_failed">Update check failed: %1$s</string>
+    <string name="settings_check_for_updates" tools:ignore="MissingTranslation">Check for updates</string>
+    <string name="settings_update_up_to_date" tools:ignore="MissingTranslation">You\'re on the latest version (%1$s).</string>
+    <string name="settings_update_available" tools:ignore="MissingTranslation">Version %1$s is available.</string>
+    <string name="settings_update_open_release" tools:ignore="MissingTranslation">Open release</string>
+    <string name="settings_update_failed" tools:ignore="MissingTranslation">Update check failed: %1$s</string>
     <string name="settings_action_buttons_title">Action buttons</string>
     <string name="settings_action_buttons_subtitle">Add Dismiss / Mark read / Reply buttons under forwarded messages, and act on this device when you press them. Reply by replying to the forwarded message.</string>
     <string name="settings_now_playing_title">Now playing control</string>

@@ -83,6 +83,7 @@ class TelegramListenerService : Service() {
         }
     }
 
+    @Suppress("ForegroundServiceType")
     private fun startForegroundCompat() {
         NotificationManagerCompat.from(this).createNotificationChannel(
             NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_MIN)

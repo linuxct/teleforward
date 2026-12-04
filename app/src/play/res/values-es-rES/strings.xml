@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Override to disable always-listening toggle in play flavor -->
+    <string name="settings_always_listening_title">Escucha permanente</string>
+    <string name="settings_always_listening_summary">Mantén un servicio de fondo permanente para comprobar las pulsaciones de botones de Telegram de inmediato. Necesario para respuestas instantáneas.</string>
+</resources>

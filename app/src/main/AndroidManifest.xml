@@ -4,8 +4,9 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- Neither the app nor its WorkManager jobs start foreground services. -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
+    <!-- Foreground service permissions: GitHub flavor restores them; Play flavor strips them -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <!--
       Lets the volume buttons under a media message change the device's media volume
@@ -58,6 +59,28 @@
             </intent-filter>
         </service>
 
+        <!--
+          Telegram long-poll foreground service (always-listening).
+          Declared in main so Hilt instruments it; stripped from Play variant via flavor manifest.
+        -->
+        <service
+            android:name=".service.TelegramListenerService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!--
+          Boot receiver to restart the foreground service after reboot.
+          Stripped from Play variant via flavor manifest.
+        -->
+        <receiver
+            android:name=".service.RemoteActionBootReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!--
           WorkManager is configured on-demand via TeleForwardApp : Configuration.Provider

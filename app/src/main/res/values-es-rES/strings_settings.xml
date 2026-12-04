@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="settings_title">Ajustes</string>
     <string name="settings_section_bot_token">Token del bot</string>
     <string name="settings_section_recipient">Destinatario</string>
@@ -62,7 +62,7 @@
     <string name="settings_now_playing_title">Control de reproducción</string>
     <string name="settings_now_playing_subtitle">Las notificaciones multimedia se omiten normalmente. Con esto activado, cada aplicación de música mantiene UN solo mensaje en el chat, editado sobre la marcha al cambiar de pista, con sus propios botones de control, para que manejes la reproducción sin un mensaje por canción.</string>
     <string name="settings_remote_actions_footnote">Los botones solo funcionan mientras la notificación siga en este dispositivo; una vez desaparece, TeleForward responde que ya no está disponible.</string>
-    <string name="settings_remote_actions_timing">TeleForward comprueba las pulsaciones mientras la pantalla de este dispositivo está encendida y después de reenviar una notificación. En otros momentos, las pulsaciones pueden tardar más en llegar.</string>
+    <string name="settings_remote_actions_timing" tools:ignore="ExtraTranslation">TeleForward comprueba las pulsaciones mientras la pantalla de este dispositivo está encendida y después de reenviar una notificación. En otros momentos, las pulsaciones pueden tardar más en llegar.</string>
     <string name="settings_working">Trabajando…</string>
     <string name="settings_error_enter_token">Introduce un token de bot</string>
     <string name="settings_token_connected_username">Conectado a @%1$s</string>
@@ -75,4 +75,23 @@
     <string name="settings_error_rate_limited">Límite de peticiones: reintenta en %1$d s</string>
     <string name="settings_maintenance_delivered_cleared">Elementos entregados borrados</string>
     <string name="settings_maintenance_log_cleared">Registro de entregas borrado</string>
+
+
+    <!-- Remote actions always-on -->
+    <string name="settings_open_notification_access">Abrir acceso a notificaciones</string>
+    <string name="settings_always_on_title">Escucha permanente</string>
+    <string name="settings_always_on_subtitle">Mantén una notificación permanente para que las pulsaciones actúen inmediatamente. Si está desactivado, la app solo escucha durante unos minutos después de cada reenvío — una pulsación posterior puede no llegar hasta la siguiente.</string>
+    <!-- Diagnostics section (English fallback; diagnostics are advanced/dev-only) -->
+    <string name="settings_section_diagnostics">Diagnostics (advanced)</string>
+    <string name="settings_diag_warning">Records full notification content (titles, messages, sender info) for debugging. Off by default. Share the dump only with people you trust.</string>
+    <string name="settings_diag_capture_title">Capture diagnostic logs</string>
+    <string name="settings_diag_capture_subtitle">Logs every notification from all apps while on.</string>
+    <string name="settings_diag_captured_one">Captured: 1 record</string>
+    <string name="settings_diag_captured_other">Captured: %1$d records</string>
+    <string name="settings_diag_dump">Dump logs (share)</string>
+    <string name="settings_diag_clear">Clear logs</string>
+    <string name="settings_diag_clear_dialog_title">Clear diagnostic logs?</string>
+    <string name="settings_diag_clear_dialog_message">This permanently deletes all %1$d captured records.</string>
+    <string name="settings_diag_dump_ready">Dump ready — choose where to share</string>
+    <string name="settings_diag_dump_failed">Couldn\'t build the dump</string>
 </resources>
