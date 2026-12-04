@@ -1,13 +1,10 @@
 package space.linuxct.teleforward.ui.onboarding
 
-import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.view.WindowManager
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,12 +34,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -55,16 +54,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import space.linuxct.teleforward.R
 import space.linuxct.teleforward.designsystem.AppScaffold
 
-/**
- * Onboarding wizard: welcome → notification access → bot token → pair recipient → POST_NOTIFICATIONS
- * → finish. Frozen entry signature called by `AppNavHost`; [onFinished] navigates onward once the
- * [OnboardingViewModel] marks onboarding complete.
- */
+/** Set up forwarding, or restore notification access without re-pairing an existing bot. */
 @Composable
-fun OnboardingRoute(onFinished: () -> Unit) {
+fun OnboardingRoute(accessOnly: Boolean = false, onFinished: () -> Unit) {
     val viewModel: OnboardingViewModel = hiltViewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val step = if (accessOnly) OnboardingStep.NotificationAccess else state.step
+    val scrollState = key(step) { rememberScrollState() }
 
     // The bot-token field is on this screen, so mark the window secure to block screenshots and
     // screen recording while onboarding is visible; clear the flag on leave (plan: Security).
@@ -76,8 +73,7 @@ fun OnboardingRoute(onFinished: () -> Unit) {
         }
     }
 
-    // Poll the special notification-access (and POST_NOTIFICATIONS) grant whenever we resume — the
-    // user grants notification access in system Settings and returns to the app.
+    // The user grants notification access in system Settings and returns to the app.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refreshSystemState()
     }
@@ -87,47 +83,47 @@ fun OnboardingRoute(onFinished: () -> Unit) {
         if (state.completed) onFinished()
     }
 
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        viewModel.onPostNotificationsResult(granted)
-    }
-
     AppScaffold(title = stringResource(R.string.onboarding_title)) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            StepIndicator(
-                current = state.stepNumber - 1,
-                total = state.totalSteps,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
-            )
+            if (!accessOnly) {
+                StepIndicator(
+                    current = state.stepNumber - 1,
+                    total = state.totalSteps,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+                )
+            }
 
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scrollState)
                     .padding(horizontal = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text(
-                    text = stringResource(
-                        R.string.onboarding_step_counter,
-                        state.stepNumber,
-                        state.totalSteps,
-                    ),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                if (!accessOnly) {
+                    Text(
+                        text = stringResource(
+                            R.string.onboarding_step_counter,
+                            state.stepNumber,
+                            state.totalSteps,
+                        ),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
 
-                when (state.step) {
+                when (step) {
                     OnboardingStep.Welcome -> WelcomeStep()
                     OnboardingStep.NotificationAccess -> NotificationAccessStep(
-                        granted = state.notificationAccessGranted,
+                        state = state,
+                        onAccept = viewModel::acceptNotificationDisclosure,
                         onOpenSettings = {
+                            @Suppress("LocalContextGetResourceValueCall")
                             runCatching {
                                 context.startActivity(viewModel.notificationSettingsIntent())
                             }.onFailure {
@@ -158,24 +154,28 @@ fun OnboardingRoute(onFinished: () -> Unit) {
                         remoteActionsEnabled = state.remoteActionsEnabled,
                         onSetRemoteActionsEnabled = viewModel::setRemoteActionsEnabled,
                     )
-
-                    OnboardingStep.NotificationsPermission -> NotificationsPermissionStep(
-                        granted = state.postNotificationsGranted,
-                        onRequest = {
-                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        },
-                    )
                 }
             }
 
             BottomBar(
-                showBack = state.stepNumber > 1,
-                isLastStep = state.isLastStep,
-                canAdvance = state.canAdvance,
+                showBack = accessOnly || state.stepNumber > 1,
+                backLabel = when {
+                    step == OnboardingStep.NotificationAccess && state.notificationConsentAccepted != true ->
+                        R.string.onboarding_access_decline
+                    accessOnly -> R.string.onboarding_access_close
+                    else -> R.string.onboarding_back
+                },
+                backEnabled = !state.savingNotificationConsent,
+                isLastStep = accessOnly || state.isLastStep,
+                canAdvance = if (accessOnly) state.canUseNotificationAccess else state.canAdvance,
                 finishing = state.finishing,
-                onBack = viewModel::back,
+                onBack = if (accessOnly) {
+                    { context.findActivity()?.finish() ?: Unit }
+                } else {
+                    viewModel::back
+                },
                 onNext = viewModel::next,
-                onFinish = viewModel::finish,
+                onFinish = if (accessOnly) onFinished else viewModel::finish,
             )
         }
     }
@@ -217,31 +217,66 @@ private fun WelcomeStep() {
             )
         }
     }
+    PrivacyPolicyButton()
 }
 
 @Composable
 private fun NotificationAccessStep(
-    granted: Boolean,
+    state: OnboardingUiState,
+    onAccept: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     Text(
         text = stringResource(R.string.onboarding_access_title),
         style = MaterialTheme.typography.headlineSmall,
     )
-    Text(
-        text = stringResource(R.string.onboarding_access_body),
-        style = MaterialTheme.typography.bodyLarge,
-    )
-    Button(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.onboarding_access_open_settings_button))
+    Text(stringResource(R.string.onboarding_access_body), style = MaterialTheme.typography.bodyLarge)
+    Text(stringResource(R.string.onboarding_access_local_data), style = MaterialTheme.typography.bodyLarge)
+    Text(stringResource(R.string.onboarding_access_sharing), style = MaterialTheme.typography.bodyLarge)
+    Text(stringResource(R.string.onboarding_access_external_lookup), style = MaterialTheme.typography.bodyLarge)
+    Text(stringResource(R.string.onboarding_access_safe_use), style = MaterialTheme.typography.bodyLarge)
+    PrivacyPolicyButton()
+
+    when (state.notificationConsentAccepted) {
+        null -> InlineSpinner()
+        false -> {
+            if (state.notificationAccessGranted) {
+                StatusMessage(stringResource(R.string.onboarding_access_existing_grant))
+            }
+            if (state.notificationConsentError) {
+                StatusMessage(stringResource(R.string.onboarding_access_consent_error), error = true)
+            }
+            Button(
+                onClick = onAccept,
+                enabled = !state.savingNotificationConsent,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.onboarding_access_accept))
+            }
+        }
+        true -> if (state.notificationAccessGranted) {
+            StatusMessage(stringResource(R.string.onboarding_access_granted))
+        } else {
+            Button(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.onboarding_access_open_settings_button))
+            }
+            StatusMessage(stringResource(R.string.onboarding_access_not_granted))
+        }
     }
-    if (granted) {
-        StatusMessage(stringResource(R.string.onboarding_access_granted))
-    } else {
-        StatusMessage(
-            stringResource(R.string.onboarding_access_not_granted),
-            error = false,
-        )
+}
+
+@Composable
+fun PrivacyPolicyButton() {
+    val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
+    TextButton(onClick = {
+        try {
+            uriHandler.openUri("https://linuxct.github.io/teleforward/privacy/")
+        } catch (_: IllegalArgumentException) {
+            Toast.makeText(context, R.string.onboarding_open_privacy_policy_failed, Toast.LENGTH_SHORT).show()
+        }
+    }) {
+        Text(stringResource(R.string.onboarding_privacy_policy))
     }
 }
 
@@ -454,28 +489,6 @@ private fun FeaturesStep(
     )
 }
 
-@Composable
-private fun NotificationsPermissionStep(
-    granted: Boolean,
-    onRequest: () -> Unit,
-) {
-    Text(
-        text = stringResource(R.string.onboarding_post_notifications_title),
-        style = MaterialTheme.typography.headlineSmall,
-    )
-    Text(
-        text = stringResource(R.string.onboarding_post_notifications_body),
-        style = MaterialTheme.typography.bodyLarge,
-    )
-    if (granted) {
-        StatusMessage(stringResource(R.string.onboarding_post_notifications_granted))
-    } else {
-        Button(onClick = onRequest, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.onboarding_post_notifications_button))
-        }
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Shared pieces
 // ---------------------------------------------------------------------------
@@ -539,6 +552,8 @@ private fun InlineSpinner() {
 @Composable
 private fun BottomBar(
     showBack: Boolean,
+    backLabel: Int,
+    backEnabled: Boolean,
     isLastStep: Boolean,
     canAdvance: Boolean,
     finishing: Boolean,
@@ -554,7 +569,7 @@ private fun BottomBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showBack) {
-            TextButton(onClick = onBack) { Text(stringResource(R.string.onboarding_back)) }
+            TextButton(onClick = onBack, enabled = backEnabled) { Text(stringResource(backLabel)) }
         }
         Spacer(Modifier.weight(1f))
         Button(

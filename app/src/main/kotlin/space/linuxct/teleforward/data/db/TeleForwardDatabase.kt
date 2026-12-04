@@ -35,7 +35,7 @@ import space.linuxct.teleforward.data.db.entity.SelectionRuleEntity
         NowPlayingSessionEntity::class,
         MediaForwardEntity::class,
     ],
-    version = 13,
+    version = 14,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -305,6 +305,48 @@ abstract class TeleForwardDatabase : RoomDatabase() {
                     "CREATE INDEX IF NOT EXISTS `index_media_forwards_sentAt` " +
                         "ON `media_forwards` (`sentAt`)",
                 )
+            }
+        }
+
+        /** Remove saved contact URIs without cascading deletes to queued images. */
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TEMP TABLE `_saved_images` AS SELECT * FROM `outbox_images`")
+                db.execSQL(
+                    "CREATE TEMP TABLE `_saved_sequences` AS SELECT * FROM `sqlite_sequence` " +
+                        "WHERE `name` IN ('outbox', 'outbox_images')",
+                )
+                db.execSQL("DROP TABLE `outbox_images`")
+                db.execSQL(
+                    "CREATE TABLE `_new_outbox` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`dedupeKey` TEXT NOT NULL, `packageName` TEXT NOT NULL, `channelId` TEXT, " +
+                        "`appLabel` TEXT NOT NULL, `channelName` TEXT, `title` TEXT, `body` TEXT, " +
+                        "`conversationId` TEXT, `youtubeChannelId` TEXT, `youtubeVideoId` TEXT, " +
+                        "`notificationKey` TEXT, `actionsJson` TEXT, `isMedia` INTEGER, `extractedLinks` TEXT, " +
+                        "`postTime` INTEGER NOT NULL, `status` TEXT NOT NULL, `attemptCount` INTEGER NOT NULL, " +
+                        "`nextAttemptAt` INTEGER NOT NULL, `lastError` TEXT, `createdAt` INTEGER NOT NULL)",
+                )
+                val columns = "`id`, `dedupeKey`, `packageName`, `channelId`, `appLabel`, `channelName`, " +
+                    "`title`, `body`, `conversationId`, `youtubeChannelId`, `youtubeVideoId`, " +
+                    "`notificationKey`, `actionsJson`, `isMedia`, `extractedLinks`, `postTime`, " +
+                    "`status`, `attemptCount`, `nextAttemptAt`, `lastError`, `createdAt`"
+                db.execSQL("INSERT INTO `_new_outbox` ($columns) SELECT $columns FROM `outbox`")
+                db.execSQL("DROP TABLE `outbox`")
+                db.execSQL("ALTER TABLE `_new_outbox` RENAME TO `outbox`")
+                db.execSQL("CREATE UNIQUE INDEX `index_outbox_dedupeKey` ON `outbox` (`dedupeKey`)")
+                db.execSQL(
+                    "CREATE TABLE `outbox_images` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`outboxId` INTEGER NOT NULL, `filePath` TEXT NOT NULL, `mime` TEXT NOT NULL, " +
+                        "`sizeBytes` INTEGER NOT NULL, `kind` TEXT NOT NULL, " +
+                        "FOREIGN KEY(`outboxId`) REFERENCES `outbox`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)",
+                )
+                db.execSQL("INSERT INTO `outbox_images` SELECT * FROM `_saved_images`")
+                db.execSQL("CREATE INDEX `index_outbox_images_outboxId` ON `outbox_images` (`outboxId`)")
+                // Preserve IDs above the current maximum that might still be referenced by callbacks.
+                db.execSQL("DELETE FROM `sqlite_sequence` WHERE `name` IN ('outbox', 'outbox_images')")
+                db.execSQL("INSERT INTO `sqlite_sequence` SELECT * FROM `_saved_sequences`")
+                db.execSQL("DROP TABLE `_saved_sequences`")
+                db.execSQL("DROP TABLE `_saved_images`")
             }
         }
     }

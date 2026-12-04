@@ -1,11 +1,7 @@
 package space.linuxct.teleforward.ui.onboarding
 
-import android.Manifest
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -18,12 +14,14 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import space.linuxct.teleforward.R
+import space.linuxct.teleforward.data.settings.NotificationConsentRepository
 import space.linuxct.teleforward.data.settings.SettingsRepository
 import space.linuxct.teleforward.data.telegram.PairingRepository
 import space.linuxct.teleforward.data.telegram.PairingResult
 import space.linuxct.teleforward.data.telegram.SendResult
 import space.linuxct.teleforward.data.telegram.TokenValidation
 import space.linuxct.teleforward.util.NotificationAccess
+import java.io.IOException
 import javax.inject.Inject
 
 /** The ordered steps of the onboarding wizard. */
@@ -38,7 +36,6 @@ enum class OnboardingStep {
      * default, so the wizard introduces them rather than letting them appear unannounced.
      */
     Features,
-    NotificationsPermission,
 }
 
 /**
@@ -54,6 +51,9 @@ data class OnboardingUiState(
 
     // Step 2 — notification access
     val notificationAccessGranted: Boolean = false,
+    val notificationConsentAccepted: Boolean? = null,
+    val savingNotificationConsent: Boolean = false,
+    val notificationConsentError: Boolean = false,
 
     // Step 3 — bot token
     val tokenInput: String = "",
@@ -78,57 +78,47 @@ data class OnboardingUiState(
     // Step 5 — what's included (mirrors the live setting so it can be opted out of right here)
     val remoteActionsEnabled: Boolean = true,
 
-    // Step 6 — POST_NOTIFICATIONS
-    val postNotificationsGranted: Boolean = false,
-
     // Finishing
     val finishing: Boolean = false,
     val completed: Boolean = false,
 ) {
+    val canUseNotificationAccess: Boolean
+        get() = notificationConsentAccepted == true && notificationAccessGranted
+
     /** Whether the primary button may advance past the current step. */
     val canAdvance: Boolean
         get() = when (step) {
             OnboardingStep.Welcome -> true
-            OnboardingStep.NotificationAccess -> notificationAccessGranted
+            OnboardingStep.NotificationAccess -> canUseNotificationAccess
             OnboardingStep.BotToken -> tokenValidated
             OnboardingStep.PairRecipient -> chatId != null
             // Informational; nothing to satisfy.
             OnboardingStep.Features -> true
-            // POST_NOTIFICATIONS is skippable — always allowed to finish.
-            OnboardingStep.NotificationsPermission -> true
         }
 }
 
 /**
- * Drives the onboarding wizard (welcome → notification access → bot token → pair recipient →
- * POST_NOTIFICATIONS → finish). Business/async logic lives here; the composable owns the
- * Android-specific surface (launching the Settings intent, the permission launcher, resume polling).
+ * Drives the onboarding wizard. The composable launches Android settings and refreshes access
+ * when the user returns.
  */
 @HiltViewModel
 class OnboardingViewModel @Inject constructor(
     @param:ApplicationContext private val appContext: Context,
     private val pairingRepository: PairingRepository,
     private val settings: SettingsRepository,
+    private val notificationConsent: NotificationConsentRepository,
 ) : ViewModel() {
 
-    // POST_NOTIFICATIONS only exists (and is only requestable) on API 33+.
-    private val requiresPostNotifications: Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-
-    private val steps: List<OnboardingStep> = buildList {
-        add(OnboardingStep.Welcome)
-        add(OnboardingStep.NotificationAccess)
-        add(OnboardingStep.BotToken)
-        add(OnboardingStep.PairRecipient)
-        add(OnboardingStep.Features)
-        if (requiresPostNotifications) add(OnboardingStep.NotificationsPermission)
-    }
+    private val steps = OnboardingStep.entries
 
     private val _state = MutableStateFlow(stateForStep(OnboardingStep.Welcome, OnboardingUiState()))
     val state: StateFlow<OnboardingUiState> = _state.asStateFlow()
 
     init {
         refreshSystemState()
+        notificationConsent.accepted
+            .onEach { accepted -> _state.update { it.copy(notificationConsentAccepted = accepted) } }
+            .launchIn(viewModelScope)
         // Mirror the live setting so the "what's included" step shows (and can change) the real value.
         settings.remoteActionsEnabled
             .onEach { enabled -> _state.update { it.copy(remoteActionsEnabled = enabled) } }
@@ -150,22 +140,25 @@ class OnboardingViewModel @Inject constructor(
         )
     }
 
-    /** Re-read grant state for the special notification-listener access and POST_NOTIFICATIONS. */
+    /** Re-read the special notification-listener access grant. */
     fun refreshSystemState() {
         val listenerGranted = NotificationAccess.isEnabled(appContext)
-        val postGranted = if (requiresPostNotifications) {
-            ContextCompat.checkSelfPermission(
-                appContext,
-                Manifest.permission.POST_NOTIFICATIONS,
-            ) == PackageManager.PERMISSION_GRANTED
-        } else {
-            true
-        }
-        _state.update {
-            it.copy(
-                notificationAccessGranted = listenerGranted,
-                postNotificationsGranted = postGranted,
-            )
+        _state.update { it.copy(notificationAccessGranted = listenerGranted) }
+    }
+
+    fun acceptNotificationDisclosure() {
+        val current = _state.value
+        if (current.notificationConsentAccepted != false || current.savingNotificationConsent) return
+        _state.update { it.copy(savingNotificationConsent = true, notificationConsentError = false) }
+        viewModelScope.launch {
+            try {
+                notificationConsent.accept()
+                _state.update { it.copy(notificationConsentAccepted = true) }
+            } catch (_: IOException) {
+                _state.update { it.copy(notificationConsentError = true) }
+            } finally {
+                _state.update { it.copy(savingNotificationConsent = false) }
+            }
         }
     }
 
@@ -173,8 +166,9 @@ class OnboardingViewModel @Inject constructor(
     fun notificationSettingsIntent(): Intent = NotificationAccess.settingsIntent(appContext)
 
     fun next() {
-        val current = _state.value.step
-        val index = steps.indexOf(current)
+        val current = _state.value
+        if (!current.canAdvance) return
+        val index = steps.indexOf(current.step)
         if (index in 0 until steps.lastIndex) {
             _state.update { stateForStep(steps[index + 1], it) }
         }
@@ -381,12 +375,6 @@ class OnboardingViewModel @Inject constructor(
                 }
             }
         }
-    }
-
-    // --- Step 5: POST_NOTIFICATIONS ----------------------------------------
-
-    fun onPostNotificationsResult(granted: Boolean) {
-        _state.update { it.copy(postNotificationsGranted = granted) }
     }
 
     // --- Finish ------------------------------------------------------------

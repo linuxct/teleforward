@@ -7,13 +7,24 @@
     <string name="onboarding_welcome_title">Replica tus notificaciones en Telegram</string>
     <string name="onboarding_welcome_body">TeleForward reenvía las notificaciones que tú elijas a un único chat de Telegram que controlas tú. Esta aplicación es el bot: habla directamente con Telegram, sin ningún servidor de por medio.</string>
     <string name="onboarding_welcome_privacy_title">Tu privacidad</string>
-    <string name="onboarding_welcome_privacy_body">El contenido de las notificaciones solo se lee en las aplicaciones y canales que actives, y únicamente para reenviarlo. Tu token de bot se guarda en el almacén de claves de Android y nunca sale de tu dispositivo salvo para llegar a Telegram.</string>
+    <string name="onboarding_welcome_privacy_body">Tú eliges de qué aplicaciones quieres reenviar notificaciones. Antes de activar el acceso, te explicamos qué lee TeleForward, qué guarda en este dispositivo y qué comparte.</string>
 
-    <string name="onboarding_access_title">Concede el acceso a las notificaciones</string>
-    <string name="onboarding_access_body">TeleForward necesita acceso a las notificaciones para leer las que van llegando. Abre los ajustes del sistema, activa TeleForward y vuelve aquí.</string>
+    <string name="onboarding_access_title">Cómo usa TeleForward el acceso a las notificaciones</string>
+    <string name="onboarding_access_body">El acceso a las notificaciones permite a TeleForward leer las notificaciones que llegan, incluso cuando la aplicación está cerrada. Las que elijas reenviar pueden incluir títulos, texto de mensajes, nombres de remitentes, imágenes (incluidos avatares) y enlaces.</string>
+    <string name="onboarding_access_local_data">TeleForward guarda en este dispositivo datos de las aplicaciones, los canales de notificación y las conversaciones para ayudarte a elegir qué reenviar. Esta lista puede incluir aplicaciones que no hayas seleccionado para el reenvío.</string>
+    <string name="onboarding_access_sharing">TeleForward envía las notificaciones seleccionadas al chat de Telegram que configures. Telegram recibe y trata ese contenido. Si dejas activadas las acciones remotas, TeleForward también consulta Telegram en segundo plano para detectar respuestas y pulsaciones de botones que ejecutan acciones en este móvil.</string>
+    <string name="onboarding_access_external_lookup">Si los enlaces mágicos están activados para la aplicación, TeleForward puede enviar a YouTube los títulos de vídeos y los identificadores de canales, o al buscador iTunes Search de Apple los títulos de canciones y los nombres de artistas, para encontrar un enlace que añadir al reenvío.</string>
+    <string name="onboarding_access_safe_use">Usa TeleForward solo para tus propias notificaciones. No lo uses para vigilar a otras personas. Elige un chat privado que controles, no un chat compartido, y no actives el reenvío de aplicaciones sensibles como las de banca, salud o autenticación. Puedes quitar el acceso en los ajustes de Android para que TeleForward deje de leer notificaciones nuevas.</string>
+    <string name="onboarding_access_accept">Acepto</string>
+    <string name="onboarding_access_decline">Ahora no</string>
+    <string name="onboarding_access_close">Cerrar</string>
+    <string name="onboarding_access_consent_error">No se ha podido guardar tu elección. Inténtalo de nuevo.</string>
+    <string name="onboarding_access_existing_grant">Android ya ha concedido el acceso. TeleForward no leerá ni reenviará notificaciones hasta que aceptes aquí.</string>
     <string name="onboarding_access_open_settings_button">Abrir los ajustes de acceso a notificaciones</string>
     <string name="onboarding_access_granted">Acceso a las notificaciones concedido.</string>
-    <string name="onboarding_access_not_granted">Todavía no está concedido. Esta pantalla se actualiza sola cuando vuelvas.</string>
+    <string name="onboarding_access_not_granted">Activa TeleForward en los ajustes de Android y luego vuelve aquí.</string>
+    <string name="onboarding_privacy_policy">Política de privacidad</string>
+    <string name="onboarding_open_privacy_policy_failed">No se ha podido abrir la política de privacidad.</string>
 
     <string name="onboarding_token_title">Conecta tu bot</string>
     <string name="onboarding_token_body">Crea un bot con @BotFather en Telegram y pega aquí su token. Lo validamos con Telegram y lo guardamos de forma segura en este dispositivo.</string>
@@ -49,13 +60,8 @@
     <string name="onboarding_features_magic_links_body">En algunas aplicaciones, TeleForward deduce el enlace que habría abierto la notificación y lo añade al mensaje: el vídeo de YouTube, la canción de Apple Music, el chat de WhatsApp. Hace lo que puede: cuando no lo tiene claro, prefiere no añadir nada antes que poner un enlace equivocado. Puedes desactivarlo aplicación por aplicación en Aplicaciones.</string>
     <string name="onboarding_features_actions_title">🎛️ Botones de acción</string>
     <string name="onboarding_features_actions_body">Botones debajo de cada mensaje reenviado que actúan sobre este móvil: descartar la notificación, marcarla como leída o lo que ofrezca esa aplicación. Para responder, responde al mensaje en Telegram.</string>
-    <string name="onboarding_features_actions_note">Para detectar una pulsación, la aplicación consulta Telegram durante unos minutos después de cada reenvío. Los botones solo funcionan mientras la notificación siga en el móvil.</string>
-    <string name="onboarding_features_settings_note">También en Ajustes: «Escucha permanente» para que las pulsaciones surtan efecto al instante, y un control de «Reproduciendo ahora» que convierte las notificaciones multimedia en un único mensaje de mando a distancia.</string>
-
-    <string name="onboarding_post_notifications_title">Permite las notificaciones</string>
-    <string name="onboarding_post_notifications_body">Permite que TeleForward publique su propia notificación de estado para que veas que el reenvío está funcionando. Es opcional: puedes saltártelo.</string>
-    <string name="onboarding_post_notifications_granted">Notificaciones permitidas.</string>
-    <string name="onboarding_post_notifications_button">Permitir notificaciones</string>
+    <string name="onboarding_features_actions_note">TeleForward consulta Telegram mientras la pantalla está encendida y durante un rato tras cada reenvío. Los botones que actúan sobre una notificación solo funcionan mientras siga en el móvil.</string>
+    <string name="onboarding_features_settings_note">En Ajustes también encontrarás el control «Reproduciendo ahora», que convierte las notificaciones multimedia en un único mensaje de mando a distancia.</string>
 
     <string name="onboarding_back">Atrás</string>
     <string name="onboarding_finishing">Finalizando…</string>

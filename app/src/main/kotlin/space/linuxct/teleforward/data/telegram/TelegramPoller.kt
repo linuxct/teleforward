@@ -1,8 +1,8 @@
 package space.linuxct.teleforward.data.telegram
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import space.linuxct.teleforward.data.settings.SettingsRepository
-import space.linuxct.teleforward.diag.RemoteActionDiag
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -29,7 +29,6 @@ class TelegramPoller @Inject constructor(
     private val settings: SettingsRepository,
     private val dispatcher: RemoteActionDispatcher,
     private val pinner: ChatPinner,
-    private val diag: RemoteActionDiag,
 ) {
 
     /**
@@ -38,10 +37,7 @@ class TelegramPoller @Inject constructor(
      */
     suspend fun pollOnce(timeoutSeconds: Int = POLL_TIMEOUT_SECONDS): Boolean {
         // Never disturb onboarding: before pairing, the user's own /start must reach the pairing call.
-        if (settings.chatId.first() == null) {
-            diag.poll(updates = null, httpStatus = null, skippedReason = "notPaired", error = null)
-            return false
-        }
+        if (settings.chatId.first() == null) return false
 
         val offset = settings.remoteActionsOffset.first().takeIf { it > 0L }
         val response = try {
@@ -50,29 +46,15 @@ class TelegramPoller @Inject constructor(
                 timeout = timeoutSeconds,
                 allowedUpdates = TelegramApi.ALLOWED_UPDATES,
             )
-        } catch (t: Throwable) {
-            // Network hiccup or a cancelled long poll: let the caller decide whether to retry.
-            diag.poll(
-                updates = null,
-                httpStatus = null,
-                skippedReason = null,
-                error = t.message ?: t.javaClass.simpleName,
-            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
             return false
         }
 
-        // 409 means another getUpdates consumer is active (e.g. the pairing capture) — yield to it.
-        if (!response.isSuccessful) {
-            diag.poll(
-                updates = null,
-                httpStatus = response.code(),
-                skippedReason = if (response.code() == HTTP_CONFLICT) "conflict" else null,
-                error = null,
-            )
-            return false
-        }
+        // A competing getUpdates consumer (e.g. pairing) may return HTTP 409.
+        if (!response.isSuccessful) return false
         val updates = response.body()?.result.orEmpty()
-        diag.poll(updates = updates.size, httpStatus = response.code(), skippedReason = null, error = null)
         if (updates.isEmpty()) return true
 
         for (update in updates) {
@@ -102,8 +84,5 @@ class TelegramPoller @Inject constructor(
          * is idle while held. Comfortably below the 60s OkHttp read timeout.
          */
         const val POLL_TIMEOUT_SECONDS = 45
-
-        /** Telegram's "another getUpdates is already running" status. */
-        private const val HTTP_CONFLICT = 409
     }
 }

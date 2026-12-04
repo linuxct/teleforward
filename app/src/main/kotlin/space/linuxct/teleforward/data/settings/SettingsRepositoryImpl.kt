@@ -55,15 +55,6 @@ class SettingsRepositoryImpl @Inject constructor(
     override val getUpdatesOffset: Flow<Long> =
         dataStore.data.map { it[SettingsKeys.GET_UPDATES_OFFSET] ?: SettingsKeys.Defaults.GET_UPDATES_OFFSET }
 
-    override val lastNotifiedUpdateVersion: Flow<String?> =
-        dataStore.data.map { it[SettingsKeys.LAST_NOTIFIED_UPDATE_VERSION] }
-
-    override val diagnosticsEnabled: Flow<Boolean> =
-        dataStore.data.map { it[SettingsKeys.DIAGNOSTICS_ENABLED] ?: SettingsKeys.Defaults.DIAGNOSTICS_ENABLED }
-
-    override val diagnosticsPackages: Flow<String?> =
-        dataStore.data.map { it[SettingsKeys.DIAGNOSTICS_PACKAGES] }
-
     override val magicLinkDisabledPackages: Flow<Set<String>> =
         dataStore.data.map { it[SettingsKeys.MAGIC_LINK_DISABLED_PACKAGES] ?: emptySet() }
 
@@ -71,12 +62,12 @@ class SettingsRepositoryImpl @Inject constructor(
         it[SettingsKeys.REMOTE_ACTIONS_ENABLED] ?: SettingsKeys.Defaults.REMOTE_ACTIONS_ENABLED
     }
 
-    override val remoteActionsAlwaysOn: Flow<Boolean> = dataStore.data.map {
-        it[SettingsKeys.REMOTE_ACTIONS_ALWAYS_ON] ?: SettingsKeys.Defaults.REMOTE_ACTIONS_ALWAYS_ON
-    }
-
     override val remoteActionsOffset: Flow<Long> = dataStore.data.map {
         it[SettingsKeys.REMOTE_ACTIONS_OFFSET] ?: SettingsKeys.Defaults.REMOTE_ACTIONS_OFFSET
+    }
+
+    override val remoteActionsAlwaysOn: Flow<Boolean> = dataStore.data.map {
+        it[SettingsKeys.REMOTE_ACTIONS_ALWAYS_ON] ?: SettingsKeys.Defaults.REMOTE_ACTIONS_ALWAYS_ON
     }
 
     override val nowPlayingEnabled: Flow<Boolean> = dataStore.data.map {
@@ -129,30 +120,6 @@ class SettingsRepositoryImpl @Inject constructor(
         dataStore.edit { prefs -> prefs[SettingsKeys.GET_UPDATES_OFFSET] = offset }
     }
 
-    override suspend fun setLastNotifiedUpdateVersion(version: String?) {
-        dataStore.edit { prefs ->
-            if (version == null) {
-                prefs.remove(SettingsKeys.LAST_NOTIFIED_UPDATE_VERSION)
-            } else {
-                prefs[SettingsKeys.LAST_NOTIFIED_UPDATE_VERSION] = version
-            }
-        }
-    }
-
-    override suspend fun setDiagnosticsEnabled(enabled: Boolean) {
-        dataStore.edit { prefs -> prefs[SettingsKeys.DIAGNOSTICS_ENABLED] = enabled }
-    }
-
-    override suspend fun setDiagnosticsPackages(packages: String?) {
-        dataStore.edit { prefs ->
-            if (packages == null) {
-                prefs.remove(SettingsKeys.DIAGNOSTICS_PACKAGES)
-            } else {
-                prefs[SettingsKeys.DIAGNOSTICS_PACKAGES] = packages
-            }
-        }
-    }
-
     override suspend fun setMagicLinkEnabled(packageName: String, enabled: Boolean) {
         dataStore.edit { prefs ->
             val current = prefs[SettingsKeys.MAGIC_LINK_DISABLED_PACKAGES] ?: emptySet()
@@ -169,12 +136,12 @@ class SettingsRepositoryImpl @Inject constructor(
         dataStore.edit { prefs -> prefs[SettingsKeys.REMOTE_ACTIONS_ENABLED] = enabled }
     }
 
-    override suspend fun setRemoteActionsAlwaysOn(enabled: Boolean) {
-        dataStore.edit { prefs -> prefs[SettingsKeys.REMOTE_ACTIONS_ALWAYS_ON] = enabled }
-    }
-
     override suspend fun setRemoteActionsOffset(offset: Long) {
         dataStore.edit { prefs -> prefs[SettingsKeys.REMOTE_ACTIONS_OFFSET] = offset }
+    }
+
+    override suspend fun setRemoteActionsAlwaysOn(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[SettingsKeys.REMOTE_ACTIONS_ALWAYS_ON] = enabled }
     }
 
     override suspend fun setNowPlayingEnabled(enabled: Boolean) {
@@ -198,8 +165,6 @@ class SettingsRepositoryImpl @Inject constructor(
             outboxExpiryHours = prefs[SettingsKeys.OUTBOX_EXPIRY_HOURS] ?: SettingsKeys.Defaults.OUTBOX_EXPIRY_HOURS,
             skipOngoing = prefs[SettingsKeys.SKIP_ONGOING] ?: SettingsKeys.Defaults.SKIP_ONGOING,
             getUpdatesOffset = prefs[SettingsKeys.GET_UPDATES_OFFSET] ?: SettingsKeys.Defaults.GET_UPDATES_OFFSET,
-            diagnosticsEnabled = prefs[SettingsKeys.DIAGNOSTICS_ENABLED] ?: SettingsKeys.Defaults.DIAGNOSTICS_ENABLED,
-            diagnosticsPackages = prefs[SettingsKeys.DIAGNOSTICS_PACKAGES],
         )
     }
 

@@ -17,8 +17,6 @@ data class SettingsSnapshot(
     val outboxExpiryHours: Int,
     val skipOngoing: Boolean,
     val getUpdatesOffset: Long,
-    val diagnosticsEnabled: Boolean,
-    val diagnosticsPackages: String?,
 )
 
 /**
@@ -75,25 +73,6 @@ interface SettingsRepository {
     val getUpdatesOffset: Flow<Long>
 
     /**
-     * Latest release version the update worker has already notified the user about. Null until the
-     * first update notification; used to avoid re-notifying for the same version every day.
-     */
-    val lastNotifiedUpdateVersion: Flow<String?>
-
-    /**
-     * Whether the advanced forensic diagnostics logger is enabled. Off by default. Dev-only feature:
-     * when on, the listener captures/probes ALL apps' notifications independent of the forward filter.
-     */
-    val diagnosticsEnabled: Flow<Boolean>
-
-    /**
-     * Optional CSV allow-list of package names the diagnostics logger restricts to. Null (the
-     * default) means "all apps". Currently informational for the listener; forward-compatible with a
-     * future per-package filter.
-     */
-    val diagnosticsPackages: Flow<String?>
-
-    /**
      * Packages for which the "magic link" reconstruction is opted OUT. Stored as a disabled set so the
      * default (empty) means every supported app is enabled. "Enabled for pkg" therefore means
      * `magicLinkKind(pkg) != null && pkg ∉ magicLinkDisabledPackages`.
@@ -106,18 +85,16 @@ interface SettingsRepository {
      * **Default true**, and deliberately stored as "explicit user choice only": absence means the user
      * has never touched the toggle, so upgrading installs get buttons without being asked. Turning it
      * off persists `false` and is honoured forever after — the default is never re-applied.
-     * Note this implies polling: the app listens for presses in a short burst after each forward.
+     * The app listens while the device screen is on and checks in a short burst after each forward.
      */
     val remoteActionsEnabled: Flow<Boolean>
 
-    /**
-     * Keep a persistent foreground poller so remote actions fire immediately instead of only in the
-     * burst window after a forward. Default false. Only meaningful with [remoteActionsEnabled].
-     */
-    val remoteActionsAlwaysOn: Flow<Boolean>
-
     /** `getUpdates` offset for the remote-action poller, kept separate from the pairing offset. */
     val remoteActionsOffset: Flow<Long>
+
+    /** GitHub flavor only: whether the always-on foreground service is enabled. */
+    val remoteActionsAlwaysOn: Flow<Boolean>
+    suspend fun setRemoteActionsAlwaysOn(enabled: Boolean)
 
     /**
      * Keep one "now playing" message per media app in the chat — edited in place as the track changes
@@ -146,12 +123,6 @@ interface SettingsRepository {
 
     suspend fun setGetUpdatesOffset(offset: Long)
 
-    suspend fun setLastNotifiedUpdateVersion(version: String?)
-
-    suspend fun setDiagnosticsEnabled(enabled: Boolean)
-
-    suspend fun setDiagnosticsPackages(packages: String?)
-
     /**
      * Enable/disable magic-link reconstruction for [packageName]. `enabled = true` removes it from the
      * disabled set (back to the default-on state); `enabled = false` adds it.
@@ -159,8 +130,6 @@ interface SettingsRepository {
     suspend fun setMagicLinkEnabled(packageName: String, enabled: Boolean)
 
     suspend fun setRemoteActionsEnabled(enabled: Boolean)
-
-    suspend fun setRemoteActionsAlwaysOn(enabled: Boolean)
 
     suspend fun setRemoteActionsOffset(offset: Long)
 

@@ -1,7 +1,7 @@
 [versions]
 # Build toolchain
-agp = "9.2.1"
-# AGP 9.2.1 provides built-in Kotlin support (bundled KGP 2.2.10). We override it to Kotlin 2.3.21
+agp = "9.5.3"
+# AGP 9.5.3 provides built-in Kotlin support (bundled KGP 2.2.10). We override it to Kotlin 2.3.21
 # (via a buildscript classpath pin in the root build file) so the latest AndroidX/Compose/Coil
 # libraries — which are compiled with Kotlin 2.4.0 — can be read (a 2.3.x compiler reads metadata
 # up to 2.4.0). KSP 2.3.10 is the decoupled KSP for the Kotlin 2.3.x line. The standalone
@@ -111,3 +111,4 @@ kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "ko
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
+room = { id = "androidx.room", version.ref = "room" }

@@ -1,0 +1,47 @@
+name: Play bundle
+
+on:
+  workflow_dispatch:
+
+jobs:
+  play-bundle:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Install Android 17 SDK
+        run: sdkmanager 'platforms;android-37.0'
+      - name: Check and build signed Play bundle
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${KEYSTORE_BASE64:?Missing Play upload keystore}"
+          : "${STORE_PASSWORD:?Missing Play upload store password}"
+          : "${KEY_ALIAS:?Missing Play upload key alias}"
+          : "${KEY_PASSWORD:?Missing Play upload key password}"
+          umask 077
+          trap 'rm -f -- play-upload.jks keystore.properties' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > play-upload.jks
+          printf 'storeFile=play-upload.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > keystore.properties
+          chmod +x gradlew
+          ./gradlew :app:lintRelease :app:bundleRelease --no-daemon
+          LC_ALL=C jarsigner -verify app/build/outputs/bundle/release/app-release.aab | grep -Fx 'jar verified.'
+      - name: Upload Play artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: teleforward-play
+          path: |
+            app/build/outputs/bundle/release/app-release.aab
+            app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error

@@ -8,8 +8,9 @@ import android.os.PowerManager
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import space.linuxct.teleforward.data.settings.SettingsRepository
@@ -18,28 +19,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Listens for button presses **for as long as the screen is on**.
- *
- * ## Why the screen
- *
- * A press can only be answered if something is listening at that exact moment — Telegram stops
- * accepting an answer seconds afterwards, so a poll that arrives later can perform the action but can
- * never clear the spinner. Bursts and catch-up polls therefore cannot deliver an immediate response,
- * however cleverly they are scheduled. Only a connection that is already open can.
- *
- * Holding one open permanently is what "Always listening" does, and it costs a permanent notification.
- * But the screen being on is an excellent proxy for "the user might press a button in the next few
- * seconds": if they are reading the chat on this phone, the screen is lit. And the incremental cost is
- * close to nothing, because a lit screen already dwarfs a held socket.
- *
- * ## Why it needs no service of its own
- *
- * This runs inside [TeleNotificationListener], which the system keeps bound for as long as
- * notification access is granted — the app already has a process alive at all times, it simply wasn't
- * using it for this. So there is no second foreground service and no extra notification. Doze doesn't
- * interfere either: it doesn't apply while the screen is on.
- *
- * Stands down when the always-on service is running, so the two can never fight over `getUpdates`.
+ * Listens for Telegram button presses while the device screen is on and notification access is
+ * connected. Telegram only accepts a callback answer for a few seconds, so an open poll lets a
+ * press be answered immediately without running a separate foreground service.
  */
 @Singleton
 class ScreenOnPoller @Inject constructor(
@@ -99,12 +81,11 @@ class ScreenOnPoller @Inject constructor(
     private fun start(scope: CoroutineScope) {
         if (loop?.isActive == true) return
         loop = scope.launch {
-            while (isActive) {
-                if (!settings.remoteActionsEnabled.first()) return@launch
-                // The always-on service already holds a poll; a second consumer would only trade 409s.
-                if (TelegramListenerService.isRunning) return@launch
-                // A failed cycle (offline, unpaired, another consumer) backs off instead of hot-looping.
-                if (!poller.pollOnce()) delay(BACKOFF_MS)
+            settings.remoteActionsEnabled.collectLatest { enabled ->
+                if (!enabled) return@collectLatest
+                while (currentCoroutineContext().isActive) {
+                    if (!poller.pollOnce()) delay(BACKOFF_MS)
+                }
             }
         }
     }

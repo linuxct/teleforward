@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
+    alias(libs.plugins.room)
 }
 
 // Release signing is driven by a repo-root keystore.properties (written by the Release workflow
@@ -18,20 +19,32 @@ val keystoreProperties = Properties().apply {
 
 android {
     namespace = "space.linuxct.teleforward"
-    // compileSdk 37 (Android 17, installed) — required by the latest AndroidX (core-ktx 1.19.0,
-    // Compose 1.12.x). targetSdk stays at 36 per the plan's runtime-behavior target.
     compileSdk = 37
 
     defaultConfig {
         applicationId = "space.linuxct.teleforward"
         minSdk = 26
         targetSdk = 37
-        versionCode = 12
-        versionName = "1.3.2"
+        versionCode = 14
+        versionName = "1.3.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
+        }
+    }
+
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("play") {
+            dimension = "distribution"
+            // Play Store: no foreground service, no contacts, no raw diagnostics
+            buildConfigField("boolean", "PLAY_STORE_BUILD", "true")
+        }
+        create("github") {
+            dimension = "distribution"
+            // GitHub/F-Droid: keeps foreground service for always-listening, contacts, diagnostics
+            buildConfigField("boolean", "PLAY_STORE_BUILD", "false")
         }
     }
 
@@ -94,11 +107,9 @@ kotlin {
     }
 }
 
-// Export Room's generated schema for every version. With a long migration chain this is the only
-// reliable way to check a hand-written migration produces exactly the schema Room expects — a
-// mismatch throws on open (destructive fallback does NOT rescue it), so the JSON is committed.
-ksp {
-    arg("room.schemaLocation", "$projectDir/schemas")
+// Room gives each build variant separate schema outputs before merging into the versioned schemas.
+room {
+    schemaDirectory("$projectDir/schemas")
 }
 
 dependencies {

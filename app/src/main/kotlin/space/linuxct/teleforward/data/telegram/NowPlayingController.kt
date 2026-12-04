@@ -142,8 +142,7 @@ class NowPlayingController @Inject constructor(
         //
         // Armed only when a NEW message is posted (a track change), not on every play/pause edit:
         // re-arming on every render kept the poller running continuously for the whole listening
-        // session, which is a real battery cost. "Always listening" is the setting for people who
-        // want a press to land at any moment.
+        // session, which is a real battery cost.
         if (sentNewMessage) {
             runCatching { TelegramPollWorker.scheduleBurst(workManager) }
         } else {

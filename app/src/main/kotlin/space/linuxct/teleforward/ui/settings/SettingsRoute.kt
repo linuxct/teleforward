@@ -68,7 +68,6 @@ import space.linuxct.teleforward.BuildConfig
 import space.linuxct.teleforward.R
 import space.linuxct.teleforward.designsystem.AppScaffold
 import space.linuxct.teleforward.designsystem.SectionHeader
-import space.linuxct.teleforward.service.TelegramListenerService
 import space.linuxct.teleforward.util.NotificationAccess
 import kotlin.math.roundToInt
 
@@ -102,11 +101,6 @@ fun SettingsRoute(onBack: () -> Unit) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // One-shot diagnostics share intents: the VM builds the dump and emits the chooser Intent here;
-    // we fire it from the UI so FLAG_SECURE / activity-launch stays on the composition side.
-    LaunchedEffect(Unit) {
-        viewModel.shareIntents.collect { intent -> context.launchSafely(intent) }
-    }
 
     SettingsScreen(
         state = state,
@@ -124,25 +118,9 @@ fun SettingsRoute(onBack: () -> Unit) {
         onSetExpiryHours = viewModel::setOutboxExpiryHours,
         onClearDelivered = viewModel::clearDeliveredLog,
         onClearAll = viewModel::clearAllLog,
-        onCheckForUpdates = viewModel::onCheckForUpdates,
-        onSetDiagnosticsEnabled = viewModel::setDiagnosticsEnabled,
-        // The always-on poller is a foreground service, which Android only lets us start from the
-        // foreground — so it is started/stopped here, on the user's tap, rather than by the VM.
-        onSetRemoteActionsEnabled = { enabled ->
-            viewModel.setRemoteActionsEnabled(enabled)
-            if (!enabled) TelegramListenerService.stop(context)
-        },
-        onSetRemoteActionsAlwaysOn = { enabled ->
-            viewModel.setRemoteActionsAlwaysOn(enabled)
-            if (enabled) {
-                TelegramListenerService.start(context)
-            } else {
-                TelegramListenerService.stop(context)
-            }
-        },
+        onSetRemoteActionsEnabled = viewModel::setRemoteActionsEnabled,
+        onSetRemoteActionsAlwaysOn = viewModel::setRemoteActionsAlwaysOn,
         onSetNowPlayingEnabled = viewModel::setNowPlayingEnabled,
-        onDumpDiagnostics = viewModel::dumpDiagnostics,
-        onClearDiagnostics = viewModel::clearDiagnostics,
     )
 }
 
@@ -163,13 +141,9 @@ private fun SettingsScreen(
     onSetExpiryHours: (Int) -> Unit,
     onClearDelivered: () -> Unit,
     onClearAll: () -> Unit,
-    onCheckForUpdates: () -> Unit,
-    onSetDiagnosticsEnabled: (Boolean) -> Unit,
     onSetRemoteActionsEnabled: (Boolean) -> Unit,
     onSetRemoteActionsAlwaysOn: (Boolean) -> Unit,
     onSetNowPlayingEnabled: (Boolean) -> Unit,
-    onDumpDiagnostics: () -> Unit,
-    onClearDiagnostics: () -> Unit,
 ) {
     AppScaffold(title = stringResource(R.string.settings_title), onBack = onBack) { padding ->
         Column(
@@ -216,20 +190,6 @@ private fun SettingsScreen(
                 state = state,
                 onClearDelivered = onClearDelivered,
                 onClearAll = onClearAll,
-            )
-
-            SectionHeader(stringResource(R.string.settings_section_about))
-            AboutCard(
-                state = state,
-                onCheckForUpdates = onCheckForUpdates,
-            )
-
-            SectionHeader(stringResource(R.string.settings_section_diagnostics))
-            DiagnosticsCard(
-                state = state,
-                onSetDiagnosticsEnabled = onSetDiagnosticsEnabled,
-                onDumpDiagnostics = onDumpDiagnostics,
-                onClearDiagnostics = onClearDiagnostics,
             )
         }
     }
@@ -612,105 +572,6 @@ private fun MaintenanceCard(
     }
 }
 
-// endregion
-
-// region About
-
-@Composable
-private fun AboutCard(
-    state: SettingsUiState,
-    onCheckForUpdates: () -> Unit,
-) {
-    val context = LocalContext.current
-
-    SettingsCard {
-        Column {
-            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.bodyLarge)
-            Text(
-                text = stringResource(R.string.settings_about_version, BuildConfig.VERSION_NAME),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        val checking = state.updateState is UpdateCheckState.Checking
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            FilledTonalButton(onClick = onCheckForUpdates, enabled = !checking) {
-                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.settings_check_for_updates))
-            }
-            if (checking) BusyIndicator()
-        }
-
-        when (val update = state.updateState) {
-            UpdateCheckState.Idle, UpdateCheckState.Checking -> Unit
-
-            is UpdateCheckState.UpToDate -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Filled.CheckCircle,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    stringResource(R.string.settings_update_up_to_date, update.current),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-
-            is UpdateCheckState.Available -> Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Filled.Info,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        stringResource(R.string.settings_update_available, update.latest),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                Button(
-                    onClick = {
-                        context.launchSafely(Intent(Intent.ACTION_VIEW, Uri.parse(update.url)))
-                    },
-                ) {
-                    Text(stringResource(R.string.settings_update_open_release))
-                }
-            }
-
-            is UpdateCheckState.Error -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Filled.Warning,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    stringResource(R.string.settings_update_failed, update.message),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-        }
-    }
-}
-
-// endregion
-
-// region Diagnostics (advanced)
 
 /**
  * Remote actions: inline buttons under each forwarded message that act on the device. Off by default
@@ -753,108 +614,6 @@ private fun RemoteActionsCard(
         }
     }
 }
-
-@Composable
-private fun DiagnosticsCard(
-    state: SettingsUiState,
-    onSetDiagnosticsEnabled: (Boolean) -> Unit,
-    onDumpDiagnostics: () -> Unit,
-    onClearDiagnostics: () -> Unit,
-) {
-    SettingsCard {
-        // Sensitive-data warning: capture records full notification content.
-        Row(verticalAlignment = Alignment.Top) {
-            Icon(
-                Icons.Filled.Warning,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.error,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text = stringResource(R.string.settings_diag_warning),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        SettingSwitchRow(
-            title = stringResource(R.string.settings_diag_capture_title),
-            subtitle = stringResource(R.string.settings_diag_capture_subtitle),
-            checked = state.diagnosticsEnabled,
-            onCheckedChange = onSetDiagnosticsEnabled,
-        )
-
-        HorizontalDivider()
-
-        val recordsLabel = if (state.diagRecordCount == 1) {
-            stringResource(R.string.settings_diag_captured_one)
-        } else {
-            stringResource(R.string.settings_diag_captured_other, state.diagRecordCount)
-        }
-        Text(
-            text = recordsLabel,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        val dumping = state.dumpState is ActionState.Running
-        var confirmClear by remember { mutableStateOf(false) }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            FilledTonalButton(
-                onClick = onDumpDiagnostics,
-                enabled = !dumping && state.diagRecordCount > 0,
-            ) {
-                Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.settings_diag_dump))
-            }
-            OutlinedButton(
-                onClick = { confirmClear = true },
-                enabled = state.diagRecordCount > 0,
-            ) {
-                Icon(Icons.Filled.Clear, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.settings_diag_clear))
-            }
-            if (dumping) BusyIndicator()
-        }
-        ActionStatusText(state.dumpState)
-
-        if (confirmClear) {
-            AlertDialog(
-                onDismissRequest = { confirmClear = false },
-                title = { Text(stringResource(R.string.settings_diag_clear_dialog_title)) },
-                text = {
-                    Text(
-                        stringResource(
-                            R.string.settings_diag_clear_dialog_message,
-                            state.diagRecordCount,
-                        ),
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        confirmClear = false
-                        onClearDiagnostics()
-                    }) {
-                        Text(stringResource(R.string.settings_diag_clear))
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { confirmClear = false }) {
-                        Text(stringResource(R.string.settings_cancel))
-                    }
-                },
-            )
-        }
-    }
-}
-
-// endregion
 
 // region Shared building blocks
 

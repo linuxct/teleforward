@@ -14,22 +14,57 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
-          java-version: "17"
+          java-version: "21"
           distribution: "temurin"
           cache: gradle
 
       - name: Grant Gradle wrapper execute permission
         run: chmod +x gradlew
 
-      - name: Build debug APK
-        run: ./gradlew assembleDebug --no-daemon
+      - name: Install Android 17 SDK
+        run: sdkmanager "platforms;android-37.0"
 
-      - name: Upload debug APK
+      - name: Build release artifacts
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:lintPlayRelease :app:lintGithubRelease :app:assemblePlayDebug :app:assembleGithubDebug --no-daemon
+
+      - name: Build Play AAB (signed with repo keystore)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${KEYSTORE_BASE64:?Missing repo keystore secret}"
+          umask 077
+          trap 'rm -f -- ci-upload.jks keystore.properties' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > ci-upload.jks
+          printf 'storeFile=ci-upload.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > keystore.properties
+          ./gradlew :app:bundlePlayRelease --no-daemon
+          LC_ALL=C jarsigner -verify app/build/outputs/bundle/playRelease/app-play-release.aab | grep -Fx 'jar verified.'
+
+      - name: Upload Play AAB
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
-          name: pulseloop-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: teleforward-play-aab
+          path: |
+            app/build/outputs/bundle/playRelease/app-play-release.aab
+            app/build/outputs/mapping/playRelease/mapping.txt
+          retention-days: 30
+
+      - name: Upload debug APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: teleforward-debug
+          path: |
+            app/build/outputs/apk/play/debug/*.apk
+            app/build/outputs/apk/github/debug/*.apk
           retention-days: 30

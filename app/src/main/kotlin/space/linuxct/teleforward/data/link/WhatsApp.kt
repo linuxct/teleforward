@@ -11,10 +11,8 @@ package space.linuxct.teleforward.data.link
  *
  *  1. A **phone JID** `"<e164digits>@s.whatsapp.net"` (older WhatsApp) — the phone is right there.
  *  2. A **phone-shaped title** — an *unsaved* contact is shown as its raw number ("+34 6…").
- *  3. A **LID** `"<opaque>@lid"` (current WhatsApp) — a privacy id that deliberately hides the
- *     phone; it is NOT derivable to a number. The only recovery is resolving the sender's saved
- *     contact (a `content://com.android.contacts/…` uri) via READ_CONTACTS — done elsewhere
- *     ([ContactPhoneResolver]); this object just normalizes the number that lookup returns.
+ *  3. A **LID** `"<opaque>@lid"` (current WhatsApp) — a privacy ID that deliberately hides the
+ *     phone. Without a phone-shaped title there is no link.
  *
  * **Groups (`@g.us`) are deliberately never linkable.** The group JID *is* present in the notification
  * (modern `120363…@g.us`, legacy `<creator-phone>-<created-at>@g.us`), but WhatsApp Web exposes no URL
@@ -37,7 +35,6 @@ object WhatsApp {
     /** Source that produced the phone, recorded in the trace (never the number itself — that's PII). */
     const val SOURCE_JID = "jid"
     const val SOURCE_TITLE = "title"
-    const val SOURCE_CONTACTS = "contacts"
 
     /**
      * The click-to-chat url that opens [e164Digits] (international, no `+`) **directly** in WhatsApp
@@ -45,6 +42,8 @@ object WhatsApp {
      */
     fun chatUrl(e164Digits: String): String =
         "https://web.whatsapp.com/send/?phone=$e164Digits&text&type=phone_number&app_absent=0"
+
+    fun isGroup(id: String?): Boolean = id?.endsWith("@g.us", ignoreCase = true) == true
 
     /**
      * Pure: the E.164 digits (no `+`) from a WhatsApp identifier IF it is an individual phone-JID

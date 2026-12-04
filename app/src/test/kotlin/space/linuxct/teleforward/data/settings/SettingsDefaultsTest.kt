@@ -21,12 +21,8 @@ class SettingsDefaultsTest {
     }
 
     @Test
-    fun batteryAffectingExtrasStayOptIn() {
-        // Both of these keep the inbound poller (or a foreground service) alive well beyond a single
-        // notification, so neither may switch itself on for someone who never asked.
-        // "Now playing" arms polling repeatedly across a listening session; "Always listening" holds
-        // a permanent connection outright.
+    fun nowPlayingStaysOptIn() {
+        // Now playing repeatedly arms polling across a listening session.
         assertFalse(SettingsKeys.Defaults.NOW_PLAYING_ENABLED)
-        assertFalse(SettingsKeys.Defaults.REMOTE_ACTIONS_ALWAYS_ON)
     }
 }

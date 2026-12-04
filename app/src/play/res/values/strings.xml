@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Override to disable always-listening toggle in play flavor -->
+    <string name="settings_always_listening_title">Always listening</string>
+    <string name="settings_always_listening_summary">Keep a permanent background service to check for Telegram button presses immediately. Required for instant responses.</string>
+</resources>

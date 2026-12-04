@@ -1,9 +1,11 @@
 package space.linuxct.teleforward.data.db
 
+import androidx.room.Room
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -11,6 +13,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.SQLiteMode
+import java.io.File
 
 /**
  * Guards the upgrade path for existing installs.
@@ -38,14 +42,15 @@ class MigrationChainTest {
         TeleForwardDatabase.MIGRATION_10_11,
         TeleForwardDatabase.MIGRATION_11_12,
         TeleForwardDatabase.MIGRATION_12_13,
+        TeleForwardDatabase.MIGRATION_13_14,
     )
 
     @Test
-    fun chainIsContiguousFromV1ToCurrent() {
+    fun chainIsContiguousFromV1ToV14() {
         // Any gap here means an install on that version cannot upgrade and gets wiped by the
         // destructive fallback.
         assertEquals(1, chain.first().startVersion)
-        assertEquals(DATABASE_VERSION, chain.last().endVersion)
+        assertEquals(14, chain.last().endVersion)
         chain.zipWithNext { previous, next ->
             assertEquals(
                 "gap between v${previous.endVersion} and v${next.startVersion}",
@@ -154,6 +159,63 @@ class MigrationChainTest {
         db.close()
     }
 
+    @Test
+    @SQLiteMode(SQLiteMode.Mode.NATIVE)
+    fun removingContactUrisPreservesQueuedNotificationsAndTheirImages() {
+        val context = RuntimeEnvironment.getApplication()
+        val name = "contact-removal-migration.db"
+        context.deleteDatabase(name)
+        try {
+            val schema = JSONObject(File("schemas/${TeleForwardDatabase::class.java.name}/13.json").readText())
+                .getJSONObject("database")
+            context.openOrCreateDatabase(name, 0, null).use { db ->
+                val entities = schema.getJSONArray("entities")
+                for (i in 0 until entities.length()) {
+                    val entity = entities.getJSONObject(i)
+                    val table = entity.getString("tableName")
+                    db.execSQL(entity.getString("createSql").replace("\${TABLE_NAME}", table))
+                    // Some entities (e.g. seen_channels) declare no indices; Room's JSON omits the key.
+                    if (entity.has("indices")) {
+                        val indices = entity.getJSONArray("indices")
+                        for (j in 0 until indices.length()) {
+                            db.execSQL(indices.getJSONObject(j).getString("createSql").replace("\${TABLE_NAME}", table))
+                        }
+                    }
+                }
+                val setup = schema.getJSONArray("setupQueries")
+                for (i in 0 until setup.length()) db.execSQL(setup.getString(i))
+                db.execSQL(
+                    """INSERT INTO outbox
+                        (id, dedupeKey, packageName, appLabel, body, senderContactUri,
+                         postTime, status, attemptCount, nextAttemptAt, createdAt)
+                        VALUES (10, 'queued', 'example.app', 'Example', 'queued text',
+                                'content://contacts/example', 1, 'PENDING', 0, 0, 1)""",
+                )
+                db.execSQL(
+                    """INSERT INTO outbox_images (outboxId, filePath, mime, sizeBytes, kind)
+                        VALUES (10, '/queued.jpg', 'image/jpeg', 5, 'BIG_PICTURE')""",
+                )
+                db.version = 13
+            }
+            val room = Room.databaseBuilder(context, TeleForwardDatabase::class.java, name)
+                .addMigrations(TeleForwardDatabase.MIGRATION_13_14)
+                .build()
+            try {
+                val db = room.openHelper.writableDatabase
+                assertTrue("Legacy contact URI must not be stored", "senderContactUri" !in columnsNotNull(db, "outbox"))
+                db.query("SELECT o.body, i.filePath FROM outbox o JOIN outbox_images i ON o.id = i.outboxId").use {
+                    assertTrue("Queued notification must keep its image", it.moveToFirst())
+                    assertEquals("queued text", it.getString(0))
+                    assertEquals("/queued.jpg", it.getString(1))
+                }
+            } finally {
+                room.close()
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
     // --- helpers --------------------------------------------------------------------------------
 
     private fun openBlank(): SupportSQLiteDatabase {
@@ -188,10 +250,5 @@ class MigrationChainTest {
             while (cursor.moveToNext()) out += cursor.getString(nameIdx)
         }
         return out
-    }
-
-    private companion object {
-        /** Keep in step with `@Database(version = …)`. */
-        const val DATABASE_VERSION = 13
     }
 }

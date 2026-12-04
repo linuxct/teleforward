@@ -10,7 +10,6 @@ import space.linuxct.teleforward.data.db.entity.CallbackTokenEntity
 import space.linuxct.teleforward.data.settings.SettingsRepository
 import space.linuxct.teleforward.data.telegram.dto.TgCallbackQuery
 import space.linuxct.teleforward.data.telegram.dto.TgMessage
-import space.linuxct.teleforward.diag.RemoteActionDiag
 import space.linuxct.teleforward.domain.RemoteActionKind
 import space.linuxct.teleforward.service.NotificationActionGateway
 import space.linuxct.teleforward.service.RemoteActionResult
@@ -51,7 +50,6 @@ class RemoteActionDispatcher @Inject constructor(
     private val gateway: NotificationActionGateway,
     private val keyboards: RemoteActionKeyboards,
     private val settings: SettingsRepository,
-    private val diag: RemoteActionDiag,
     private val strings: TelegramStrings,
 ) {
 
@@ -98,15 +96,6 @@ class RemoteActionDispatcher @Inject constructor(
                 pairedChatId == null -> "notPaired"
                 else -> "unauthorized"
             }
-            diag.callback(
-                tokenFound = false,
-                authorized = false,
-                kind = null,
-                notificationKey = null,
-                actionIndex = null,
-                semantic = null,
-                outcome = reason,
-            )
             ack.answer(
                 when (reason) {
                     "noChat" -> strings.noChat
@@ -129,15 +118,6 @@ class RemoteActionDispatcher @Inject constructor(
             val messageId = query.message?.messageId
             val superseded = messageId != null &&
                 callbackTokenDao.findByMessage(chatId, messageId).isNotEmpty()
-            diag.callback(
-                tokenFound = false,
-                authorized = true,
-                kind = null,
-                notificationKey = null,
-                actionIndex = null,
-                semantic = null,
-                outcome = if (superseded) "tokenSuperseded" else "tokenExpired",
-            )
             ack.answer(
                 if (superseded) strings.buttonSuperseded else strings.buttonExpired,
                 alert = true,
@@ -263,12 +243,6 @@ class RemoteActionDispatcher @Inject constructor(
             // really is ours, or every stray reply would get a robotic answer.
             val ours = callbackTokenDao.findByMessage(chatId, repliedTo).isNotEmpty()
             if (ours) {
-                diag.reply(
-                    matched = false,
-                    notificationKey = null,
-                    textLength = text.length,
-                    outcome = "noReplyAction",
-                )
                 runCatching {
                     api.sendMessage(
                         chatId = chatId,
@@ -282,12 +256,6 @@ class RemoteActionDispatcher @Inject constructor(
         }
 
         val result = onDevice { gateway.reply(token.notificationKey, token.actionIndex, text, token.label) }
-        diag.reply(
-            matched = true,
-            notificationKey = token.notificationKey,
-            textLength = text.length,
-            outcome = result::class.simpleName ?: "unknown",
-        )
         runCatching {
             api.sendMessage(
                 chatId = chatId,
@@ -306,15 +274,6 @@ class RemoteActionDispatcher @Inject constructor(
         result: RemoteActionResult,
         successText: String,
     ) {
-        diag.callback(
-            tokenFound = true,
-            authorized = true,
-            kind = token.kind,
-            notificationKey = token.notificationKey,
-            actionIndex = token.actionIndex,
-            semantic = token.semantic,
-            outcome = result::class.simpleName ?: "unknown",
-        )
         // A volume change is a normal, repeatable success — a toast, not a modal. Its own outcome text
         // already carries the new level, so it reads like the on-screen slider.
         val succeeded = result is RemoteActionResult.Success || result is RemoteActionResult.VolumeChanged
@@ -403,7 +362,6 @@ class RemoteActionDispatcher @Inject constructor(
                 // A branch returned without answering — a bug, but the user must not pay for it.
                 answer(strings.genericFailure, alert = true)
             }
-            diag.answer(delivered = delivered, error = failure)
             if (delivered) return
             val target = chatId ?: return
             val text = note ?: return

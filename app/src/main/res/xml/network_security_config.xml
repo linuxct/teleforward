@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- No cleartext anywhere. TeleForward only ever talks to api.telegram.org over TLS. -->
+    <!-- Telegram and optional link lookups use HTTPS with system trust anchors. -->
     <base-config cleartextTrafficPermitted="false">
         <trust-anchors>
             <certificates src="system" />

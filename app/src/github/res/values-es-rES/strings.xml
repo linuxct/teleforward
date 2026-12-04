@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_actions_channel_name">Acciones remotas</string>
+    <string name="remote_actions_channel_description">Se muestra mientras TeleForward está atento a los botones de acción que pulsas en Telegram.</string>
+    <string name="remote_actions_ongoing_title">Escuchando acciones</string>
+    <string name="remote_actions_ongoing_text">Los botones que pulsas en Telegram actúan en este dispositivo.</string>
+</resources>

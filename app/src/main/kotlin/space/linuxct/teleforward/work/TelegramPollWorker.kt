@@ -16,17 +16,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import space.linuxct.teleforward.data.settings.NotificationConsentRepository
 import space.linuxct.teleforward.data.settings.SettingsRepository
 import space.linuxct.teleforward.data.telegram.TelegramPoller
-import space.linuxct.teleforward.service.TelegramListenerService
+import space.linuxct.teleforward.util.NotificationAccess
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * "Burst" half of the hybrid inbound strategy: after a message carrying action buttons is forwarded,
  * poll Telegram for a few minutes — the window in which the user realistically presses one — then
- * stop. This keeps remote actions responsive without a permanent foreground service; the opt-in
- * always-on service covers the rest.
+ * stop. Screen-on polling separately handles presses while the device is in use.
  *
  * Runs a sequence of long polls rather than a `PeriodicWorkRequest` (whose 15-minute floor would make
  * a button press feel broken) and stays well inside WorkManager's ~10-minute execution budget.
@@ -49,22 +49,17 @@ class TelegramPollWorker @AssistedInject constructor(
     @Assisted appContext: Context,
     @Assisted params: WorkerParameters,
     private val poller: TelegramPoller,
+    private val notificationConsent: NotificationConsentRepository,
     private val settings: SettingsRepository,
     private val workManager: WorkManager,
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         try {
+            if (!NotificationAccess.isEnabled(applicationContext) || !notificationConsent.accepted.first()) {
+                return@withContext Result.success()
+            }
             if (!settings.remoteActionsEnabled.first()) return@withContext Result.success()
-            // The always-on service already holds a continuous poll. A second consumer would just
-            // trade 409s with it, and Telegram would hand the same press to whichever won — so stand
-            // down rather than fight the better-placed listener.
-            //
-            // Keyed on the service actually running, NOT on the "Always listening" setting. Those two
-            // disagree in exactly the situation that matters: the setting survives a reboot but the
-            // service does not, so trusting it would hand every press to a listener that isn't there.
-            if (TelegramListenerService.isRunning) return@withContext Result.success()
-
             when (inputData.getInt(KEY_STAGE, STAGE_BURST)) {
                 STAGE_BURST -> runBurst()
                 else -> poller.pollOnce(timeoutSeconds = CATCHUP_POLL_SECONDS)
@@ -91,6 +86,7 @@ class TelegramPollWorker @AssistedInject constructor(
         val deadline = System.currentTimeMillis() + BURST_WINDOW_MS
         var consecutiveFailures = 0
         while (System.currentTimeMillis() < deadline && !isStopped) {
+            if (!NotificationAccess.isEnabled(applicationContext) || !settings.remoteActionsEnabled.first()) return
             if (poller.pollOnce()) {
                 consecutiveFailures = 0
                 continue

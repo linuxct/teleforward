@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- GitHub/F-Droid build: restores foreground service for always-listening -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    
+    <application>
+        <!-- Telegram long-poll foreground service (always-listening) -->
+        <service
+            android:name=".service.TelegramListenerService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        
+        <!-- Restart service after reboot -->
+        <receiver
+            android:name=".service.RemoteActionBootReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

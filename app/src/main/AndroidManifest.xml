@@ -3,30 +3,9 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!--
-      Optional & strictly opt-in: only requested when the user enables "Resolve saved contacts" for
-      WhatsApp magic links (WhatsApp's `@lid` chats hide the phone number; the sender's saved-contact
-      lookup uri is the only way back to a web.whatsapp.com/send link). Never requested automatically.
-    -->
-    <uses-permission android:name="android.permission.READ_CONTACTS" />
-
-    <!--
-      Optional & strictly opt-in: only used when "Always listening" is enabled for remote actions,
-      which runs a foreground service holding a long-poll to Telegram so button presses act
-      immediately. Without it the app only polls in a short burst after each forward.
-    -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
-
-    <!--
-      Lets the app notice it has been restarted. A foreground service does not survive a reboot, so
-      without this "Always listening" could read as on while nothing had polled since the phone
-      booted — every press in that window silently reaching nobody. Used only to restart that
-      listener and to collect presses queued while the device was off.
-    -->
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Neither the app nor its WorkManager jobs start foreground services. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
 
     <!--
       Lets the volume buttons under a media message change the device's media volume
@@ -48,6 +27,7 @@
     <application
         android:name=".TeleForwardApp"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -55,7 +35,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.TeleForward"
         android:usesCleartextTraffic="false"
-        tools:targetApi="36">
+        tools:targetApi="37">
 
         <activity
             android:name=".MainActivity"
@@ -78,43 +58,6 @@
             </intent-filter>
         </service>
 
-        <!--
-          Opt-in "always listening" poller for remote actions. Normally started from the settings
-          toggle; START_STICKY brings it back after a process kill, and RemoteActionBootReceiver
-          covers a reboot (which START_STICKY does not).
-        -->
-        <service
-            android:name=".service.TelegramListenerService"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
-
-        <!--
-          Restarts the always-on listener after a reboot or an app update, and in either case queues a
-          poll so presses made while the device was off are still collected and answered.
-        -->
-        <receiver
-            android:name=".service.RemoteActionBootReceiver"
-            android:enabled="true"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-            </intent-filter>
-        </receiver>
-
-        <!--
-          FileProvider for sharing the assembled diagnostics dump (app-private filesDir/diag) to the
-          Android share sheet via a content:// URI with a per-consumer temporary read grant.
-        -->
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.fileprovider"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/file_paths" />
-        </provider>
 
         <!--
           WorkManager is configured on-demand via TeleForwardApp : Configuration.Provider

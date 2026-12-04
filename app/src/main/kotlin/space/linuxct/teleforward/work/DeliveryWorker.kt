@@ -11,7 +11,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import org.json.JSONObject
 import space.linuxct.teleforward.data.db.dao.PendingLinkResolutionDao
 import space.linuxct.teleforward.data.db.entity.OutboxEntity
 import space.linuxct.teleforward.data.db.entity.OutboxWithImages
@@ -20,21 +19,18 @@ import space.linuxct.teleforward.data.link.LinkResolver
 import space.linuxct.teleforward.data.link.MagicLinkOutcome
 import space.linuxct.teleforward.data.link.MagicLinkResult
 import space.linuxct.teleforward.data.link.YouTube
-import space.linuxct.teleforward.data.link.magicLinkKind
 import space.linuxct.teleforward.data.repo.OutboxRepository
+import space.linuxct.teleforward.data.settings.NotificationConsentRepository
 import space.linuxct.teleforward.data.settings.SettingsRepository
 import space.linuxct.teleforward.data.telegram.MediaForwardController
-import space.linuxct.teleforward.data.telegram.MessageBuilder
 import space.linuxct.teleforward.data.telegram.TelegramStrings
 import space.linuxct.teleforward.data.telegram.RemoteActionKeyboards
 import space.linuxct.teleforward.data.telegram.SendResult
 import space.linuxct.teleforward.data.telegram.TelegramSender
-import space.linuxct.teleforward.diag.DiagStore
-import space.linuxct.teleforward.diag.ForensicRecord
-import space.linuxct.teleforward.diag.RemoteActionDiag
 import space.linuxct.teleforward.service.NotificationActionGateway
 import space.linuxct.teleforward.domain.NotificationActions
 import space.linuxct.teleforward.domain.remoteButtons
+import space.linuxct.teleforward.util.NotificationAccess
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -59,13 +55,11 @@ class DeliveryWorker @AssistedInject constructor(
     @Assisted params: WorkerParameters,
     private val outboxRepository: OutboxRepository,
     private val telegramSender: TelegramSender,
-    private val messageBuilder: MessageBuilder,
     private val settings: SettingsRepository,
+    private val notificationConsent: NotificationConsentRepository,
     private val linkResolver: LinkResolver,
-    private val diagStore: DiagStore,
     private val pendingLinkResolutionDao: PendingLinkResolutionDao,
     private val remoteActionKeyboards: RemoteActionKeyboards,
-    private val remoteActionDiag: RemoteActionDiag,
     private val actionGateway: NotificationActionGateway,
     private val mediaForwardController: MediaForwardController,
     private val telegramStrings: TelegramStrings,
@@ -73,6 +67,10 @@ class DeliveryWorker @AssistedInject constructor(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        if (!NotificationAccess.isEnabled(applicationContext) || !notificationConsent.accepted.first()) {
+            return@withContext Result.success()
+        }
+
         val snapshot = settings.snapshot()
 
         // Paused globally: don't drain while forwarding is off.
@@ -101,6 +99,7 @@ class DeliveryWorker @AssistedInject constructor(
         var needsRetry = false
 
         for (item in batch) {
+            if (!NotificationAccess.isEnabled(applicationContext)) break
             val row = item.outbox
             val id = row.id
 
@@ -122,8 +121,6 @@ class DeliveryWorker @AssistedInject constructor(
                         linkResolver.resolve(row, settings.magicLinkDisabledPackages.first())
                     }.getOrNull()
                 }
-                // Release-safe resolution trace: purely diagnostic, never affects delivery.
-                resolution?.let { logMagicLinkTrace(row, it) }
                 // Best-effort inline action buttons; a failure here must never block the forward.
                 val replyMarkup = runCatching { buildActionKeyboard(row, chatId, now) }.getOrNull()
                 when (val result = telegramSender.send(item, chatId, resolution?.url, replyMarkup)) {
@@ -192,24 +189,9 @@ class DeliveryWorker @AssistedInject constructor(
      * in the sender) keeps all persistence in the worker.
      */
     private suspend fun buildActionKeyboard(row: OutboxEntity, chatId: Long, now: Long): String? {
-        val enabled = settings.remoteActionsEnabled.first()
+        if (row.notificationKey == null || !settings.remoteActionsEnabled.first()) return null
         val actions = NotificationActions.decode(row.actionsJson)
-        val buttons = if (enabled && row.notificationKey != null) remoteButtons(actions, telegramStrings.buttonLabels) else emptyList()
-
-        // Diagnostics: explains a forward that arrived with no buttons.
-        remoteActionDiag.attach(
-            packageName = row.packageName,
-            enabled = enabled,
-            hasNotificationKey = row.notificationKey != null,
-            actionCount = actions.size,
-            buttonCount = buttons.size,
-            reason = when {
-                !enabled -> "remoteActionsDisabled"
-                row.notificationKey == null -> "noNotificationKey"
-                else -> null
-            },
-        )
-
+        val buttons = remoteButtons(actions, telegramStrings.buttonLabels)
         if (buttons.isEmpty()) return null
         remoteActionKeyboards.purgeExpired(now)
         // A media notification can't be cleared by a listener, so offering Dismiss would be a button
@@ -220,8 +202,7 @@ class DeliveryWorker @AssistedInject constructor(
         // delivery lagged (offline, backoff, a long queue) would arrive with a Dismiss button that
         // cannot work and a "Pause" label that flips underneath the user.
         val ongoingMedia = row.isMedia
-            ?: row.notificationKey?.let { actionGateway.isOngoingMedia(it) }
-            ?: false
+            ?: actionGateway.isOngoingMedia(row.notificationKey)
         return remoteActionKeyboards.createKeyboard(
             row = row,
             chatId = chatId,
@@ -324,51 +305,6 @@ class DeliveryWorker @AssistedInject constructor(
                 ),
             )
             LinkResolveRetryWorker.schedule(workManager, LinkResolveRetryWorker.FIRST_DELAY_MS)
-        }
-    }
-
-    /**
-     * Append a `magicLinkTrace` diagnostics record for a supported magic-link item so a missing
-     * `Link:` line can be explained (YouTube feed staleness `feedNewestPublished` vs `postTime`, or
-     * the Apple Music track+artist that failed to match). Gated on diagnostics being enabled AND the
-     * item being a supported package. Entirely best-effort: wrapped so it can NEVER throw into (or
-     * otherwise affect) the send path, and it uses only public APIs so it works in RELEASE builds.
-     */
-    private suspend fun logMagicLinkTrace(row: OutboxEntity, resolution: MagicLinkResult) {
-        runCatching {
-            if (!settings.diagnosticsEnabled.first()) return
-            if (magicLinkKind(row.packageName) == null) return
-            val t = resolution.trace
-            val json = JSONObject().apply {
-                put("kind", "magicLinkTrace")
-                put("phase", "initial")
-                put("capturedAt", System.currentTimeMillis())
-                put("packageName", row.packageName)
-                put("postTime", row.postTime)
-                put("outcome", t.outcome.name)
-                putOpt("service", t.service)
-                putOpt("channelId", t.channelId)
-                putOpt("videoTitle", t.videoTitle)
-                putOpt("feedEntryCount", t.feedEntryCount)
-                putOpt("feedNewestPublished", t.feedNewestPublished)
-                putOpt("feedOldestPublished", t.feedOldestPublished)
-                putOpt("feedNewestTitle", t.feedNewestTitle)
-                putOpt("httpStatus", t.httpStatus)
-                putOpt("error", t.error)
-                putOpt("videoId", t.videoId)
-                putOpt("url", t.url)
-                put("cacheBusted", t.cacheBusted)
-                putOpt("source", t.source)
-                put("searchAttempted", t.searchAttempted)
-                putOpt("searchResultCount", t.searchResultCount)
-                putOpt("searchChannelMatched", t.searchChannelMatched)
-                putOpt("mediaTrack", t.mediaTrack)
-                putOpt("mediaArtist", t.mediaArtist)
-                putOpt("storefront", t.storefront)
-                putOpt("matchedTrack", t.matchedTrack)
-                putOpt("matchedArtist", t.matchedArtist)
-            }
-            diagStore.append(ForensicRecord(json.toString()))
         }
     }
 

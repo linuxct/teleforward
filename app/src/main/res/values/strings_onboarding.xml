@@ -7,13 +7,24 @@
     <string name="onboarding_welcome_title">Mirror your notifications to Telegram</string>
     <string name="onboarding_welcome_body">TeleForward forwards the notifications you choose to a single Telegram chat you control. This app is the bot — it talks directly to Telegram, with no server in between.</string>
     <string name="onboarding_welcome_privacy_title">Your privacy</string>
-    <string name="onboarding_welcome_privacy_body">Notification content is only read for the apps and channels you enable, and only to forward it. Your bot token is stored in the Android Keystore and never leaves your device except to reach Telegram.</string>
+    <string name="onboarding_welcome_privacy_body">You choose which apps to forward. Before you enable notification access, we explain what TeleForward reads, what it keeps on this device, and what it shares.</string>
 
-    <string name="onboarding_access_title">Grant notification access</string>
-    <string name="onboarding_access_body">TeleForward needs notification access to read incoming notifications. Open system settings, enable TeleForward, then return here.</string>
+    <string name="onboarding_access_title">How TeleForward uses notification access</string>
+    <string name="onboarding_access_body">Notification access lets TeleForward read incoming notifications even when the app is closed. For notifications you choose to forward, this can include titles, message text, sender names, images (including avatars), and links.</string>
+    <string name="onboarding_access_local_data">TeleForward saves app, notification channel, and conversation details on this device to help you choose what to forward. This list can include apps you haven’t selected for forwarding.</string>
+    <string name="onboarding_access_sharing">TeleForward sends selected notifications to the Telegram chat you configure. Telegram receives and processes that content. If you leave remote actions enabled, TeleForward also checks Telegram in the background for replies and button presses that act on this phone.</string>
+    <string name="onboarding_access_external_lookup">If Magic links are enabled for the app, TeleForward may send video titles and channel IDs to YouTube, or track and artist names to Apple’s iTunes Search, to find a link to include in a forward.</string>
+    <string name="onboarding_access_safe_use">Use TeleForward only for your own notifications. Don’t use it to monitor other people. Choose a private chat you control, not a shared chat, and leave sensitive apps such as banking, health, and authentication apps off. You can turn off access in Android Settings to stop TeleForward from reading new notifications.</string>
+    <string name="onboarding_access_accept">I agree</string>
+    <string name="onboarding_access_decline">Not now</string>
+    <string name="onboarding_access_close">Close</string>
+    <string name="onboarding_access_consent_error">Couldn’t save your choice. Please try again.</string>
+    <string name="onboarding_access_existing_grant">Android has already granted access. TeleForward won’t read or forward notifications until you agree here.</string>
     <string name="onboarding_access_open_settings_button">Open notification access settings</string>
     <string name="onboarding_access_granted">Notification access granted.</string>
-    <string name="onboarding_access_not_granted">Not granted yet. This screen updates automatically when you come back.</string>
+    <string name="onboarding_access_not_granted">Enable TeleForward in Android Settings, then return here.</string>
+    <string name="onboarding_privacy_policy">Privacy policy</string>
+    <string name="onboarding_open_privacy_policy_failed">Couldn’t open the privacy policy.</string>
 
     <string name="onboarding_token_title">Connect your bot</string>
     <string name="onboarding_token_body">Create a bot with @BotFather in Telegram and paste its token here. We validate it with Telegram and store it securely on this device.</string>
@@ -49,13 +60,8 @@
     <string name="onboarding_features_magic_links_body">For some apps TeleForward works out the link the notification would have opened and adds it to the message — the YouTube video, the Apple Music song, the WhatsApp chat. It\'s best-effort: when it can\'t be sure, it adds nothing rather than the wrong link. Turn it off per app under Apps.</string>
     <string name="onboarding_features_actions_title">🎛️ Action buttons</string>
     <string name="onboarding_features_actions_body">Buttons under each forwarded message that act on this phone — dismiss it, mark it read, or whatever that app offers. Reply by replying to the message in Telegram.</string>
-    <string name="onboarding_features_actions_note">To catch a button press, the app briefly checks Telegram for a few minutes after each forward. Buttons only work while the notification is still on the phone.</string>
-    <string name="onboarding_features_settings_note">Also in Settings: \"Always listening\" for instant button presses, and a \"Now playing\" control that turns media notifications into one remote-control message.</string>
-
-    <string name="onboarding_post_notifications_title">Allow notifications</string>
-    <string name="onboarding_post_notifications_body">Allow TeleForward to post its own status notification so you can see forwarding is running. This is optional — you can skip it.</string>
-    <string name="onboarding_post_notifications_granted">Notifications allowed.</string>
-    <string name="onboarding_post_notifications_button">Allow notifications</string>
+    <string name="onboarding_features_actions_note">TeleForward checks Telegram while the screen is on and for a short time after forwarding. Buttons that act on a notification only work while it’s still on the phone.</string>
+    <string name="onboarding_features_settings_note">Settings also has a “Now playing” control that turns media notifications into one remote-control message.</string>
 
     <string name="onboarding_back">Back</string>
     <string name="onboarding_finishing">Finishing…</string>

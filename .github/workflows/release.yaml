@@ -16,12 +16,15 @@ jobs:
 
       - uses: actions/setup-java@v4
         with:
-          java-version: "17"
+          java-version: "21"
           distribution: "temurin"
           cache: gradle
 
       - name: Grant execute permission
         run: chmod +x gradlew
+
+      - name: Install Android 17 SDK
+        run: sdkmanager "platforms;android-37.0"
 
       - name: Decode keystore
         run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > keystore.jks
@@ -42,13 +45,15 @@ jobs:
           echo "name=$VN" >> "$GITHUB_OUTPUT"
           echo "code=$VC" >> "$GITHUB_OUTPUT"
 
-      - name: Build release APK
-        run: ./gradlew assembleRelease --no-daemon
+      - name: Build release APKs for both flavors
+        run: ./gradlew assemblePlayRelease assembleGithubRelease --no-daemon
 
-      - name: Rename APK
+      - name: Rename APKs
         run: |
-          mv app/build/outputs/apk/release/app-release.apk \
-             app/build/outputs/apk/release/teleforward-${{ steps.ver.outputs.name }}.apk
+          mv app/build/outputs/apk/play/release/app-play-release.apk \
+             app/build/outputs/apk/play/release/teleforward-${{ steps.ver.outputs.name }}-play.apk
+          mv app/build/outputs/apk/github/release/app-github-release.apk \
+             app/build/outputs/apk/github/release/teleforward-${{ steps.ver.outputs.name }}-github.apk
 
       - name: Build release notes
         run: |
@@ -69,4 +74,5 @@ jobs:
           gh release create "v${{ steps.ver.outputs.name }}" \
             --title "TeleForward ${{ steps.ver.outputs.name }}" \
             --notes-file /tmp/release_notes.md \
-            "app/build/outputs/apk/release/teleforward-${{ steps.ver.outputs.name }}.apk"
+            "app/build/outputs/apk/play/release/teleforward-${{ steps.ver.outputs.name }}-play.apk" \
+            "app/build/outputs/apk/github/release/teleforward-${{ steps.ver.outputs.name }}-github.apk"

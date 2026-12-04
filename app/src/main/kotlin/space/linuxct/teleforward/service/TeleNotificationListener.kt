@@ -6,6 +6,7 @@ import android.service.notification.StatusBarNotification
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
@@ -14,12 +15,10 @@ import space.linuxct.teleforward.data.repo.IntakeRepository
 import space.linuxct.teleforward.data.repo.RulesRepository
 import space.linuxct.teleforward.data.repo.SeenChannelRepository
 import space.linuxct.teleforward.data.repo.SeenConversationRepository
-import space.linuxct.teleforward.data.settings.SettingsKeys
+import space.linuxct.teleforward.data.settings.NotificationConsentRepository
 import space.linuxct.teleforward.data.settings.SettingsRepository
 import space.linuxct.teleforward.data.telegram.DismissedNotificationSync
 import space.linuxct.teleforward.data.telegram.NowPlayingController
-import space.linuxct.teleforward.diag.DiagStore
-import space.linuxct.teleforward.diag.NotificationForensics
 import space.linuxct.teleforward.domain.FilterDecision
 import space.linuxct.teleforward.domain.FilterEngine
 import space.linuxct.teleforward.domain.RawNotification
@@ -47,10 +46,9 @@ class TeleNotificationListener : NotificationListenerService() {
     @Inject lateinit var seenConversationRepository: SeenConversationRepository
     @Inject lateinit var notificationMapper: NotificationMapper
     @Inject lateinit var settingsRepository: SettingsRepository
+    @Inject lateinit var notificationConsent: NotificationConsentRepository
     @Inject lateinit var rulesRepository: RulesRepository
     @Inject lateinit var filterEngine: FilterEngine
-    @Inject lateinit var notificationForensics: NotificationForensics
-    @Inject lateinit var diagStore: DiagStore
     @Inject lateinit var actionGateway: NotificationActionGateway
     @Inject lateinit var nowPlayingController: NowPlayingController
     @Inject lateinit var mediaDebouncer: MediaDispatchDebouncer
@@ -77,43 +75,44 @@ class TeleNotificationListener : NotificationListenerService() {
         }
     }
 
-    /** Snapshot of the settings the binder thread needs, kept current by a collector. */
-    @Volatile private var listenerSettings = ListenerSettings(
-        skipOngoing = SettingsKeys.Defaults.SKIP_ONGOING,
-        forwardingEnabled = SettingsKeys.Defaults.FORWARDING_ENABLED,
-        includeImages = SettingsKeys.Defaults.INCLUDE_IMAGES,
-        diagnosticsEnabled = SettingsKeys.Defaults.DIAGNOSTICS_ENABLED,
-        nowPlayingEnabled = SettingsKeys.Defaults.NOW_PLAYING_ENABLED,
-    )
+    @Volatile private var listenerSettings: ListenerSettings? = null
+
+    // Listener callbacks and the consent collector are serialized on the main thread.
+    private var listenerConnected = false
+    private var consentAccepted = false
+    private var processingNotifications = false
+    private var seedCatalog: Job? = null
 
     /** Current rule set, kept in sync so [FilterEngine] can be evaluated without a suspend call. */
     @Volatile private var rules: List<SelectionRule> = emptyList()
 
     override fun onCreate() {
         super.onCreate()
+        scope.launch(Dispatchers.Main.immediate) {
+            notificationConsent.accepted.collect { accepted ->
+                consentAccepted = accepted
+                updateNotificationProcessing()
+            }
+        }
         // Cache the settings + rules the binder thread reads. Collectors live for the service's
         // lifetime; started here (once) rather than in onListenerConnected (which can re-fire).
         scope.launch {
-            // combine() only has typed overloads up to five flows, so the rest are folded on after.
+            // These are the only preferences needed synchronously by the notification callback.
             combine(
                 settingsRepository.skipOngoing,
                 settingsRepository.forwardingEnabled,
                 settingsRepository.includeImages,
-                settingsRepository.diagnosticsEnabled,
                 settingsRepository.nowPlayingEnabled,
-            ) { skipOngoing, forwardingEnabled, includeImages, diagnosticsEnabled, nowPlaying ->
+                settingsRepository.includeAvatars,
+            ) { skipOngoing, forwardingEnabled, includeImages, nowPlaying, includeAvatars ->
                 ListenerSettings(
                     skipOngoing = skipOngoing,
                     forwardingEnabled = forwardingEnabled,
                     includeImages = includeImages,
-                    diagnosticsEnabled = diagnosticsEnabled,
+                    includeAvatars = includeAvatars,
                     nowPlayingEnabled = nowPlaying,
                 )
-            }
-                .combine(settingsRepository.includeAvatars) { base, includeAvatars ->
-                    base.copy(includeAvatars = includeAvatars)
-                }
-                .collect { listenerSettings = it }
+            }.collect { listenerSettings = it }
         }
         scope.launch {
             rulesRepository.observeAllRules().collect { rules = it }
@@ -121,16 +120,9 @@ class TeleNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?, rankingMap: RankingMap?) {
+        if (!processingNotifications) return
         val notification = sbn ?: return
-        val settings = listenerSettings
-
-        // 0. Forensic capture (diagnostics): independent of the forward filter, covers ALL apps.
-        //    Off by default; when enabled, probe/dump on the IO scope from the retained reference.
-        if (settings.diagnosticsEnabled) {
-            scope.launch {
-                runCatching { diagStore.append(notificationForensics.capture(notification, rankingMap)) }
-            }
-        }
+        val settings = listenerSettings ?: return
 
         // 1. Cheap eligibility reject on the binder thread. A media/transport notification is normally
         //    dropped here as "ongoing"; when the now-playing control is on we let it through instead
@@ -298,7 +290,7 @@ class TeleNotificationListener : NotificationListenerService() {
      * a dead message can't sit in the chat still offering transport buttons.
      */
     override fun onNotificationRemoved(sbn: StatusBarNotification?, rankingMap: RankingMap?, reason: Int) {
-        super.onNotificationRemoved(sbn, rankingMap, reason)
+        if (!processingNotifications) return
         val notification = sbn ?: return
         val isMedia = isMediaNotification(
             category = notification.notification.category,
@@ -308,7 +300,7 @@ class TeleNotificationListener : NotificationListenerService() {
         val packageName = notification.packageName
 
         if (isMedia) {
-            if (listenerSettings.nowPlayingEnabled) {
+            if (listenerSettings?.nowPlayingEnabled == true) {
                 scope.launch { runCatching { nowPlayingController.clear(packageName) } }
             }
             return
@@ -340,6 +332,22 @@ class TeleNotificationListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        listenerConnected = true
+        updateNotificationProcessing()
+    }
+
+    private fun updateNotificationProcessing() {
+        val enabled = listenerConnected && consentAccepted
+        if (processingNotifications == enabled) return
+        processingNotifications = enabled
+        if (!enabled) {
+            actionGateway.detach(actionHost)
+            screenOnPoller.detach(this)
+            seedCatalog?.cancel()
+            seedCatalog = null
+            return
+        }
+
         // Expose this connected instance for remote actions (dismiss / fire action button).
         actionGateway.attach(actionHost)
         // Listen for presses while the screen is on — the window in which the user is actually
@@ -350,7 +358,7 @@ class TeleNotificationListener : NotificationListenerService() {
         // channels up front).
         val active = runCatching { activeNotifications }.getOrNull() ?: return
         val ranking = runCatching { currentRanking }.getOrNull()
-        scope.launch {
+        seedCatalog = scope.launch {
             for (sbn in active) {
                 runCatching {
                     val channel = notificationMapper.resolveChannel(sbn, ranking)
@@ -369,8 +377,8 @@ class TeleNotificationListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
-        // No live connection: remote actions must report "unavailable" rather than act on a dead handle.
-        actionGateway.detach(actionHost)
+        listenerConnected = false
+        updateNotificationProcessing()
         // Mitigate OEM battery-killers: ask the framework to rebind us.
         runCatching {
             NotificationListenerService.requestRebind(
@@ -380,8 +388,8 @@ class TeleNotificationListener : NotificationListenerService() {
     }
 
     override fun onDestroy() {
-        actionGateway.detach(actionHost)
-        screenOnPoller.detach(this)
+        listenerConnected = false
+        updateNotificationProcessing()
         scope.cancel()
         super.onDestroy()
     }
@@ -390,9 +398,8 @@ class TeleNotificationListener : NotificationListenerService() {
         val skipOngoing: Boolean,
         val forwardingEnabled: Boolean,
         val includeImages: Boolean,
-        val diagnosticsEnabled: Boolean,
         val nowPlayingEnabled: Boolean,
-        val includeAvatars: Boolean = SettingsKeys.Defaults.INCLUDE_AVATARS,
+        val includeAvatars: Boolean,
     )
 
     private companion object {

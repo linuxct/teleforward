@@ -42,7 +42,6 @@ class IntakeRepositoryImpl @Inject constructor(
             title = notification.title,
             body = notification.body,
             conversationId = notification.conversationId,
-            senderContactUri = notification.senderContactUri,
             youtubeChannelId = notification.youtubeChannelId,
             youtubeVideoId = notification.youtubeVideoId,
             notificationKey = notification.key,

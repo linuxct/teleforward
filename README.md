@@ -6,7 +6,8 @@ Send the Android notifications you care about to a Telegram chat.
 > This app was built entirely with AI assistance (Claude) from scratch — it is not a manually maintained codebase.
 
 There's no server. The app *is* the bot: it keeps your bot token on the phone and talks to the
-Telegram Bot API directly. Nothing to host, no account, no third party besides Telegram.
+Telegram Bot API directly. Nothing to host and no TeleForward account. Optional link reconstruction
+uses YouTube or Apple’s iTunes Search API.
 
 ```
 ┌─────────────────────────────────────────────┐
@@ -24,8 +25,9 @@ Those buttons act on your phone, from Telegram.
 ## Setup
 
 1. Message [@BotFather](https://t.me/BotFather), send `/newbot`, copy the token it gives you.
-2. Install TeleForward and grant it notification access when asked.
-3. Paste the token. Open your new bot, press **Start**, then tap **Capture chat** in the app.
+2. Install TeleForward, read the disclosure, and decide whether to allow notification access.
+3. Paste the token. Open the bot in your own private Telegram chat, press **Start**, then tap
+   **Capture chat** in the app.
 4. Open **Apps** and switch on what you want forwarded.
 
 A bot can't message you until you've pressed Start at least once. If the first send fails, that's
@@ -56,8 +58,8 @@ It's best-effort. If it can't be sure, it adds nothing rather than sending you t
 the current track — each new song replaces the last one and gets pinned so you can find it. Skipping
 through an album gives you one message, not twelve.
 
-**Also:** images, optional contact photos, Wi-Fi-only delivery, a global pause, a delivery log, and a
-diagnostics dump for when something misbehaves. Spanish and English.
+**Also:** images, optional notification avatars, Wi-Fi-only delivery, a global pause, and a
+delivery log. Spanish and English.
 
 ## Buttons: when they work
 
@@ -66,10 +68,9 @@ This is the one thing worth understanding, because it's a real constraint rather
 Telegram gives a bot a few seconds to respond to a button press. With no server, the app has to be
 *listening at that moment* — it can't be woken up on demand. So:
 
-- **Screen on** → presses work instantly. This covers pressing from your phone.
-- **Just after a forward** → works, for a few minutes.
-- **Always listening** (Settings) → always works, including from Telegram Desktop with your phone in
-  your pocket. Costs a permanent notification.
+- **Screen on** → the app checks for Telegram actions.
+- **Just after a forward** → the app checks in the background for a few minutes, with a handful of
+  later catch-up checks. Android may defer these checks.
 
 You'll rarely meet a dead button anyway: when you dismiss a notification on the phone, its buttons
 disappear from the chat straight away. That part needs nothing listening.
@@ -89,13 +90,14 @@ disappear from the chat straight away. That part needs nothing listening.
 
 ## Privacy
 
-Your token is encrypted on-device (Android Keystore) and the token/recipient screens block
-screenshots. Nothing is read from a notification unless it matches a rule you set. Diagnostics dumps
-leave out message text, reply text and contact details.
+TeleForward is for forwarding notifications from your own device. Use a private Telegram chat
+you control. Telegram bot chats are not end-to-end encrypted Secret Chats.
 
-The one sensitive permission is Contacts, and only if you opt in: it turns a saved WhatsApp contact
-into a `web.whatsapp.com` link. The number never leaves your phone except inside the link you forward
-to yourself.
+The bot token is encrypted on-device with Android Keystore. Clear sent entries from the delivery
+log or use Android Settings → Apps → TeleForward → Storage → Clear storage to erase all local
+app data. Delete copies already sent in Telegram separately.
+
+[Privacy Policy](https://linuxct.github.io/teleforward/privacy/)
 
 ## Build
 
@@ -107,6 +109,35 @@ echo "sdk.dir=/path/to/Android/Sdk" > local.properties
 ```
 
 Android 8+ (Material You needs 12+). Kotlin, Compose, Hilt, Room, WorkManager, Retrofit, Coil.
+
+## Google Play release
+
+1. Enable GitHub Pages from the default branch’s `/docs` directory. Open
+   `https://linuxct.github.io/teleforward/privacy/` in a signed-out browser and use it in Play
+   Console only once it is publicly reachable. The listing must identify the same app or publisher
+   as the policy.
+2. Configure Play App Signing. Add `PLAY_UPLOAD_KEYSTORE_BASE64`, `PLAY_UPLOAD_STORE_PASSWORD`,
+   `PLAY_UPLOAD_KEY_ALIAS`, and `PLAY_UPLOAD_KEY_PASSWORD` as GitHub Actions secrets. Run **Play
+   bundle**, then download and upload `app-release.aab` from the `teleforward-play` artifact. For a
+   local signed bundle, configure the Play upload key in the ignored `keystore.properties` and run
+   `./gradlew :app:bundleRelease`. Do not upload the GitHub APK or reuse signing keys
+   unintentionally. For an existing Play listing, use its registered upload key and a version
+   code higher than any already uploaded. Existing sideload installations can update in place
+   only if their signing certificate matches the Play distribution certificate.
+3. Complete **App access**, **Data safety**, **Content rating**, **Target audience**, **Ads**,
+   and any other declarations Play Console requests. For Data safety, account for notification
+   and message content, images, Telegram chat/account identifiers, and any personal information
+   in forwarded content; also account for YouTube and Apple link lookups, and distinguish
+   device-only storage from transfers off the device. Do not select “no data collected or
+   shared” just because there is no developer-operated server. Apply any exemptions only if the
+   actual behavior qualifies under the [Data safety guidance](https://support.google.com/googleplay/android-developer/answer/10787469).
+4. Give reviewers reproducible steps to grant notification access, pair a disposable dedicated
+   Telegram bot/chat, select a source app, generate a test notification, and verify delivery.
+   Never share a production bot token. Use synthetic notifications for store screenshots and
+   testing.
+5. Test the bundle on an internal track before production. If Google requires closed testing
+   for your developer account, finish it and apply for production access first. Google makes
+   the review decision; notification access and background transfers are central to review.
 
 ## Nothing is forwarding?
 

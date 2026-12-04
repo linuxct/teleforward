@@ -14,17 +14,14 @@ import dagger.assisted.AssistedInject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import space.linuxct.teleforward.data.db.dao.PendingLinkResolutionDao
 import space.linuxct.teleforward.data.db.entity.PendingLinkResolutionEntity
 import space.linuxct.teleforward.data.link.LinkResolver
-import space.linuxct.teleforward.data.link.MagicLinkResult
-import space.linuxct.teleforward.data.settings.SettingsRepository
+import space.linuxct.teleforward.data.settings.NotificationConsentRepository
 import space.linuxct.teleforward.data.telegram.RemoteActionKeyboards
 import space.linuxct.teleforward.data.telegram.SendResult
 import space.linuxct.teleforward.data.telegram.TelegramSender
-import space.linuxct.teleforward.diag.DiagStore
-import space.linuxct.teleforward.diag.ForensicRecord
+import space.linuxct.teleforward.util.NotificationAccess
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -51,16 +48,20 @@ class LinkResolveRetryWorker @AssistedInject constructor(
     private val linkResolver: LinkResolver,
     private val telegramSender: TelegramSender,
     private val workManager: WorkManager,
-    private val diagStore: DiagStore,
-    private val settings: SettingsRepository,
+    private val notificationConsent: NotificationConsentRepository,
     private val remoteActionKeyboards: RemoteActionKeyboards,
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        if (!NotificationAccess.isEnabled(applicationContext) || !notificationConsent.accepted.first()) {
+            return@withContext Result.success()
+        }
+
         try {
             pendingDao.deleteExpired(System.currentTimeMillis())
             val due = pendingDao.getDue(System.currentTimeMillis(), BATCH_LIMIT)
             for (row in due) {
+                if (!NotificationAccess.isEnabled(applicationContext)) return@withContext Result.success()
                 // Per-row isolation: one bad row must not abort the drain of the rest.
                 runCatching { processRow(row) }
             }
@@ -89,15 +90,10 @@ class LinkResolveRetryWorker @AssistedInject constructor(
      * Re-resolve a single pending row and act on it: on a matched url, edit the sent message to append
      * the link (deleting the row on a done/terminal edit, leaving it on a transient edit failure);
      * on a still-missing match, either give up (attempts/window exhausted) or reschedule with backoff.
-     * Best-effort diagnostics are logged for the whole outcome.
      */
     private suspend fun processRow(row: PendingLinkResolutionEntity) {
         val now = System.currentTimeMillis()
-        val result = linkResolver.resolveChannelVideo(row.channelId, row.videoTitle)
-        val url = result.url
-
-        var editResult: SendResult? = null
-        val rowAction: String
+        val url = linkResolver.resolveChannelVideo(row.channelId, row.videoTitle).url
 
         if (url != null) {
             val edit = telegramSender.editAppendLink(
@@ -112,15 +108,13 @@ class LinkResolveRetryWorker @AssistedInject constructor(
                     remoteActionKeyboards.keyboardForMessage(row.chatId, row.messageId)
                 }.getOrNull(),
             )
-            editResult = edit
-            rowAction = when (edit) {
+            when (edit) {
                 // Applied (or already applied / gone / unusable): nothing more to do for this row.
                 is SendResult.Success,
                 is SendResult.Terminal,
                 is SendResult.BadRequest,
                 -> {
                     pendingDao.deleteById(row.id)
-                    ACTION_DELETED
                 }
 
                 // The link resolved but the edit couldn't be delivered right now — leave the row and
@@ -128,7 +122,6 @@ class LinkResolveRetryWorker @AssistedInject constructor(
                 is SendResult.RetryAfter -> {
                     val delay = (edit.seconds * MILLIS_PER_SECOND).coerceAtLeast(MIN_RESCHEDULE_MS)
                     pendingDao.updateSchedule(row.id, row.attemptCount, now + delay)
-                    ACTION_RESCHEDULED
                 }
 
                 is SendResult.Transient -> {
@@ -137,74 +130,16 @@ class LinkResolveRetryWorker @AssistedInject constructor(
                         row.attemptCount,
                         now + backoffMillis(row.attemptCount + 1),
                     )
-                    ACTION_RESCHEDULED
                 }
             }
         } else {
             val decision = decideRetry(row.attemptCount, now, row.expiresAt)
-            rowAction = if (decision.giveUp) {
+            if (decision.giveUp) {
                 pendingDao.deleteById(row.id)
-                ACTION_GAVE_UP
             } else {
                 pendingDao.updateSchedule(row.id, row.attemptCount + 1, now + decision.nextDelayMs)
-                ACTION_RESCHEDULED
             }
         }
-
-        logRetryTrace(row, result, editResult, rowAction)
-    }
-
-    /**
-     * Append a `magicLinkTrace` diagnostics record for this retry attempt, mirroring
-     * [DeliveryWorker]'s first-attempt record but tagged `"phase":"retry"` and carrying the retry
-     * bookkeeping (`attemptCount`, `messageId`) plus the `editResult` / `rowAction`. Gated on
-     * diagnostics being enabled; entirely best-effort (wrapped so it can NEVER affect the retry/edit
-     * flow) and public-API/release-safe.
-     */
-    private suspend fun logRetryTrace(
-        row: PendingLinkResolutionEntity,
-        result: MagicLinkResult,
-        editResult: SendResult?,
-        rowAction: String,
-    ) {
-        runCatching {
-            if (!settings.diagnosticsEnabled.first()) return
-            val t = result.trace
-            val json = JSONObject().apply {
-                put("kind", "magicLinkTrace")
-                put("phase", "retry")
-                put("capturedAt", System.currentTimeMillis())
-                put("channelId", row.channelId)
-                put("videoTitle", row.videoTitle)
-                put("attemptCount", row.attemptCount)
-                put("messageId", row.messageId)
-                put("outcome", t.outcome.name)
-                putOpt("feedEntryCount", t.feedEntryCount)
-                putOpt("feedNewestPublished", t.feedNewestPublished)
-                putOpt("feedOldestPublished", t.feedOldestPublished)
-                putOpt("feedNewestTitle", t.feedNewestTitle)
-                putOpt("httpStatus", t.httpStatus)
-                putOpt("error", t.error)
-                putOpt("videoId", t.videoId)
-                putOpt("url", t.url)
-                putOpt("source", t.source)
-                put("searchAttempted", t.searchAttempted)
-                putOpt("searchResultCount", t.searchResultCount)
-                putOpt("searchChannelMatched", t.searchChannelMatched)
-                putOpt("editResult", editResult?.let { editResultLabel(it) })
-                put("rowAction", rowAction)
-            }
-            diagStore.append(ForensicRecord(json.toString()))
-        }
-    }
-
-    /** Compact, release-safe label for the edit outcome recorded in diagnostics. */
-    private fun editResultLabel(result: SendResult): String = when (result) {
-        is SendResult.Success -> "Success"
-        is SendResult.RetryAfter -> "RetryAfter(${result.seconds}s)"
-        is SendResult.Transient -> "Transient"
-        is SendResult.BadRequest -> "BadRequest"
-        is SendResult.Terminal -> "Terminal"
     }
 
     companion object {
@@ -230,10 +165,6 @@ class LinkResolveRetryWorker @AssistedInject constructor(
 
         /** Max due rows processed per worker run. */
         private const val BATCH_LIMIT = 50
-
-        private const val ACTION_DELETED = "deleted"
-        private const val ACTION_RESCHEDULED = "rescheduled"
-        private const val ACTION_GAVE_UP = "gaveUp"
 
         /**
          * Backoff between resolve attempts, indexed by the upcoming attempt number (1-based): roughly

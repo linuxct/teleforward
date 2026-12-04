@@ -41,8 +41,7 @@ class TelegramStringsTest {
 
     @Test
     fun ordinaryFailuresAreNotTreatedAsStale() {
-        // These deserve the plain "couldn't show the result" wording: advising the user about
-        // "Always listening" would be a non-sequitur when the network simply dropped.
+        // A network failure should report its own reason, not the late-press guidance.
         assertFalse(TelegramStrings.isStale("HTTP 500"))
         assertFalse(TelegramStrings.isStale("Unauthorized"))
         assertFalse(TelegramStrings.isStale("no response from Telegram"))
@@ -51,22 +50,22 @@ class TelegramStringsTest {
     }
 
     @Test
-    fun staleMessageExplainsTheCauseAndTheCure() {
+    fun staleMessageExplainsTheCauseAndWhenToPress() {
         val text = strings.undeliveredAnswerText(
             note = "Dismissed",
             failure = "Bad Request: query is too old and response timeout expired or query ID is invalid",
         )
-        // Carries what happened, why the button appeared to hang, and how to stop it recurring.
+        // Includes the outcome, why the press appeared to hang, and when the device listens.
         assertTrue(text.contains("Dismissed"))
         assertTrue(text.contains("wasn't listening"))
-        assertTrue(text.contains("Always listening"))
+        assertTrue(text.contains("device screen is on"))
     }
 
     @Test
     fun nonStaleMessageReportsTheActualReasonInstead() {
         val text = strings.undeliveredAnswerText(note = "Dismissed", failure = "HTTP 502")
         assertTrue(text.contains("HTTP 502"))
-        assertFalse(text.contains("Always listening"))
+        assertFalse(text.contains("device screen is on"))
     }
 
     @Test

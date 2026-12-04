@@ -18,6 +18,7 @@ import space.linuxct.teleforward.ui.settings.SettingsRoute
  */
 object Routes {
     const val ONBOARDING = "onboarding"
+    const val NOTIFICATION_ACCESS = "notification-access"
     const val APPS = "apps"
     const val CHANNELS = "channels/{packageName}"
     const val SETTINGS = "settings"
@@ -37,17 +38,25 @@ fun AppNavHost(
     startDestination: String,
     navController: NavHostController = rememberNavController(),
 ) {
+    fun finishSetup(from: String) {
+        navController.navigate(Routes.APPS) {
+            launchSingleTop = true
+            popUpTo(from) { inclusive = true }
+        }
+    }
+
     NavHost(
         navController = navController,
         startDestination = startDestination,
     ) {
         composable(Routes.ONBOARDING) {
+            OnboardingRoute(onFinished = { finishSetup(Routes.ONBOARDING) })
+        }
+
+        composable(Routes.NOTIFICATION_ACCESS) {
             OnboardingRoute(
-                onFinished = {
-                    navController.navigate(Routes.APPS) {
-                        popUpTo(Routes.ONBOARDING) { inclusive = true }
-                    }
-                },
+                accessOnly = true,
+                onFinished = { finishSetup(Routes.NOTIFICATION_ACCESS) },
             )
         }
 

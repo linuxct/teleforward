@@ -7,7 +7,6 @@
     <string name="settings_section_remote_actions">Acciones remotas</string>
     <string name="settings_section_maintenance">Mantenimiento</string>
     <string name="settings_section_about">Acerca de</string>
-    <string name="settings_section_diagnostics">Diagnóstico (avanzado)</string>
     <string name="settings_token_saved_as">Guardado · @%1$s</string>
     <string name="settings_token_saved">Hay un token guardado</string>
     <string name="settings_token_none">Sin token</string>
@@ -47,8 +46,7 @@
     <string name="settings_listener_on">Acceso a notificaciones concedido</string>
     <string name="settings_listener_off">Acceso a notificaciones desactivado</string>
     <string name="settings_listener_status_ok">TeleForward puede leer las notificaciones.</string>
-    <string name="settings_listener_status_problem">El reenvío no funcionará hasta que concedas el acceso.</string>
-    <string name="settings_open_notification_access">Abrir acceso a notificaciones</string>
+    <string name="settings_listener_status_problem">Cierra y vuelve a abrir TeleForward para configurar el acceso a las notificaciones antes de reenviarlas.</string>
     <string name="settings_battery_title">Optimización de batería</string>
     <string name="settings_battery_subtitle">Excluye TeleForward para que Doze no retrase las entregas.</string>
     <string name="settings_battery_button">Ajustes de optimización de batería</string>
@@ -59,27 +57,12 @@
     <string name="settings_clear_all_dialog_message">Esto elimina todas las entradas de la bandeja de salida, incluidas las que aún están pendientes de enviar.</string>
     <string name="settings_cancel">Cancelar</string>
     <string name="settings_about_version">Versión %1$s</string>
-    <string name="settings_check_for_updates">Buscar actualizaciones</string>
-    <string name="settings_update_up_to_date">Tienes la última versión (%1$s).</string>
-    <string name="settings_update_available">La versión %1$s ya está disponible.</string>
-    <string name="settings_update_open_release">Abrir la versión</string>
-    <string name="settings_update_failed">Error al buscar actualizaciones: %1$s</string>
     <string name="settings_action_buttons_title">Botones de acción</string>
     <string name="settings_action_buttons_subtitle">Añade botones de Descartar, Marcar como leída y Responder bajo los mensajes reenviados, y actúa en este dispositivo al pulsarlos. Para responder, responde al mensaje reenviado.</string>
     <string name="settings_now_playing_title">Control de reproducción</string>
     <string name="settings_now_playing_subtitle">Las notificaciones multimedia se omiten normalmente. Con esto activado, cada aplicación de música mantiene UN solo mensaje en el chat, editado sobre la marcha al cambiar de pista, con sus propios botones de control, para que manejes la reproducción sin un mensaje por canción.</string>
-    <string name="settings_always_on_title">Escucha permanente</string>
-    <string name="settings_always_on_subtitle">Mantiene una notificación fija para que las pulsaciones actúen al instante. Desactivado, la aplicación solo escucha unos minutos tras cada reenvío: si pulsas un botón más tarde, puede que no llegue hasta el siguiente.</string>
     <string name="settings_remote_actions_footnote">Los botones solo funcionan mientras la notificación siga en este dispositivo; una vez desaparece, TeleForward responde que ya no está disponible.</string>
-    <string name="settings_diag_warning">Registra el contenido completo de las notificaciones (títulos, mensajes, datos del remitente) para depuración. Desactivado por defecto. Comparte el volcado solo con gente de confianza.</string>
-    <string name="settings_diag_capture_title">Capturar registros de diagnóstico</string>
-    <string name="settings_diag_capture_subtitle">Mientras esté activo, registra todas las notificaciones de todas las aplicaciones.</string>
-    <string name="settings_diag_captured_one">Capturado: 1 registro</string>
-    <string name="settings_diag_captured_other">Capturados: %1$d registros</string>
-    <string name="settings_diag_dump">Volcar registros (compartir)</string>
-    <string name="settings_diag_clear">Borrar registros</string>
-    <string name="settings_diag_clear_dialog_title">¿Borrar los registros de diagnóstico?</string>
-    <string name="settings_diag_clear_dialog_message">Esto elimina permanentemente los %1$d registros capturados.</string>
+    <string name="settings_remote_actions_timing">TeleForward comprueba las pulsaciones mientras la pantalla de este dispositivo está encendida y después de reenviar una notificación. En otros momentos, las pulsaciones pueden tardar más en llegar.</string>
     <string name="settings_working">Trabajando…</string>
     <string name="settings_error_enter_token">Introduce un token de bot</string>
     <string name="settings_token_connected_username">Conectado a @%1$s</string>
@@ -92,6 +75,4 @@
     <string name="settings_error_rate_limited">Límite de peticiones: reintenta en %1$d s</string>
     <string name="settings_maintenance_delivered_cleared">Elementos entregados borrados</string>
     <string name="settings_maintenance_log_cleared">Registro de entregas borrado</string>
-    <string name="settings_diag_dump_ready">Volcado listo: elige dónde compartirlo</string>
-    <string name="settings_diag_dump_failed">No se ha podido crear el volcado</string>
 </resources>
